@@ -1,0 +1,402 @@
+import type { IncomingMessage, ServerResponse } from 'node:http'
+import type { Plugin } from 'vite'
+
+const prefix = '/api/customer-auth/'
+const cookieName = '__Host-komin-customer'
+const postFields = {
+  login: ['phoneNumber', 'password'],
+  'otp-signup': ['userName', 'phoneNumber', 'password'],
+  'verify-otp': ['phoneNumber', 'otpCode'],
+  'resend-otp': ['phoneNumber'],
+  'forgot-password': ['phoneNumber'],
+  'resend-reset-otp': ['phoneNumber'],
+  'reset-password': ['phoneNumber', 'otpCode', 'newPassword'],
+} as const
+
+type AuthAction = keyof typeof postFields
+type RecordValue = Record<string, unknown>
+type ShippingAddress = { id: string; note: string; address: string; township: string; city: string }
+type Session = { user: { name: string; phoneNumber: string }; addresses: ShippingAddress[]; expiresAt: number }
+
+function record(value: unknown): RecordValue | null {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+    ? value as RecordValue
+    : null
+}
+
+function json(res: ServerResponse, status: number, payload: object) {
+  res.writeHead(status, {
+    'Content-Type': 'application/json; charset=utf-8',
+    'Cache-Control': 'no-store',
+  })
+  res.end(JSON.stringify(payload))
+}
+
+function setCookie(res: ServerResponse, token: string, seconds: number) {
+  res.setHeader('Set-Cookie', cookieName + '=' + token
+    + '; Path=/; Max-Age=' + seconds + '; HttpOnly; Secure; SameSite=Strict')
+}
+
+function tokenFrom(req: IncomingMessage) {
+  const cookies = req.headers.cookie?.split(';') ?? []
+  return cookies.find((cookie) => cookie.trim().startsWith(cookieName + '='))
+    ?.trim().slice(cookieName.length + 1) ?? ''
+}
+
+function tokenClaims(token: unknown) {
+  if (typeof token !== 'string' || token.length > 2048
+    || !/^[\w-]+\.[\w-]+\.[\w-]+$/.test(token)) return null
+
+  try {
+    const payload = record(JSON.parse(Buffer.from(token.split('.')[1], 'base64url').toString('utf8')))
+    const id = payload?.id
+    const seconds = payload?.exp
+    if (payload?.role !== 'user' || typeof id !== 'string' || !/^[a-f\d]{24}$/i.test(id)
+      || typeof seconds !== 'number' || !Number.isSafeInteger(seconds)) return null
+
+    const expiresAt = seconds * 1000
+    return expiresAt > Date.now() ? { id, expiresAt } : null
+  } catch {
+    return null
+  }
+}
+
+function trimField(value: unknown): string {
+  return typeof value === 'string' ? value.trim() : ''
+}
+
+function shippingFields(data: RecordValue | null) {
+  const address = trimField(data?.address)
+  const township = trimField(data?.township)
+  const city = trimField(data?.city)
+  return address && township && city ? { note: trimField(data?.note) || 'Home', address, township, city } : null
+}
+
+function ownedAddress(value: unknown, userId: string): ShippingAddress | null {
+  const raw = record(value)
+  if (!raw || typeof raw._id !== 'string' || !/^[a-f\d]{24}$/i.test(raw._id)) return null
+
+  const owner = typeof raw.userId === 'string' ? raw.userId : record(raw.userId)?._id
+  const fields = shippingFields(raw)
+  return owner === userId && fields ? { id: raw._id, ...fields } : null
+}
+
+function customerProfile(
+  profile: RecordValue | null, expiresAt: number, addresses: ShippingAddress[] = [],
+): Session | null {
+  if (profile?.role !== 'user' || profile.isVerified !== true || profile.isBanned === true
+    || typeof profile.userName !== 'string' || typeof profile.phoneNumber !== 'string') return null
+
+  return { user: { name: profile.userName, phoneNumber: profile.phoneNumber }, addresses, expiresAt }
+}
+
+function isLoopback(host: string) {
+  return host === 'localhost' || host === '127.0.0.1' || host === '[::1]'
+}
+
+function trustedPost(req: IncomingMessage) {
+  try {
+    const origin = new URL(req.headers.origin ?? '')
+    if (origin.host.toLowerCase() !== req.headers.host?.toLowerCase()) return false
+    if ((req.socket as { encrypted?: boolean }).encrypted) return origin.protocol === 'https:'
+
+    const remote = req.socket.remoteAddress
+    return origin.protocol === 'http:' && isLoopback(origin.hostname)
+      && (remote === '127.0.0.1' || remote === '::1' || remote === '::ffff:127.0.0.1')
+  } catch {
+    return false
+  }
+}
+
+async function readJson(req: IncomingMessage) {
+  const chunks: Buffer[] = []
+  let length = 0
+  for await (const chunk of req) {
+    const bytes = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk)
+    length += bytes.length
+    if (length > 10_000) return null
+    chunks.push(bytes)
+  }
+
+  try {
+    return record(JSON.parse(Buffer.concat(chunks).toString('utf8')))
+  } catch {
+    return null
+  }
+}
+
+function authBody(body: RecordValue | null, action: AuthAction) {
+  const result: Record<string, string> = {}
+  for (const field of postFields[action]) {
+    const value = body?.[field]
+    if (typeof value !== 'string' || !value.length) return null
+    result[field] = value
+  }
+
+  if (!/^\+?\d{7,15}$/.test(result.phoneNumber)) return null
+  if ('otpCode' in result && !/^\d+$/.test(result.otpCode)) return null
+  if (action === 'otp-signup' && (!result.userName.trim() || result.password.length < 6)) return null
+  if (action === 'reset-password' && result.newPassword.length < 6) return null
+
+  return result
+}
+
+function failureCode(action: AuthAction, status: number, payload: RecordValue | null) {
+  const message = typeof payload?.message === 'string' ? payload.message.toLowerCase() : ''
+  if (status === 429) return 'rate-limited'
+  if (/no active|not found or.*expired|otp (?:has |session )?expired|session not found or expired/.test(message)) {
+    return 'expired-code'
+  }
+  if (message.includes('already active')) return 'active-code'
+  if (message.includes('invalid otp')) return 'invalid-code'
+  if (action === 'login' && [400, 401, 403].includes(status)) return 'invalid-credentials'
+  return status >= 500 ? 'unavailable' : 'request-failed'
+}
+
+export function customerAuthPlugin(configuredBase: string | undefined): Plugin {
+  const apiBase = configuredBase?.trim().replace(/\/+$/, '')
+  const accountWrites = new Map<string, Promise<void>>()
+
+  async function upstream(path: string, init: RequestInit = {}) {
+    if (!apiBase) throw new Error('Missing Komin API URL')
+
+    const target = new URL(apiBase + path)
+    if (target.protocol !== 'https:' && !(target.protocol === 'http:' && isLoopback(target.hostname))) {
+      throw new Error('Customer API requires HTTPS')
+    }
+
+    const response = await fetch(target, {
+      ...init,
+      headers: { Accept: 'application/json', ...init.headers },
+      signal: AbortSignal.timeout(12_000),
+      redirect: 'error',
+    })
+    const payload = record(await response.json().catch(() => null))
+    return { response, payload }
+  }
+
+  async function sessionFor(token: string): Promise<Session | null> {
+    const claims = tokenClaims(token)
+    if (!claims) return null
+
+    // Komin verifies the bearer token. Only the profile ID in that token is queried.
+    const { response, payload } = await upstream('/user-profile/' + claims.id, {
+      headers: { Authorization: 'Bearer ' + token },
+    })
+    if ([401, 403, 404].includes(response.status)) return null
+    if (!response.ok || payload?.success !== true) throw new Error('Komin profile unavailable')
+
+    const data = record(payload.data)
+    const profile = record(data?.user)
+    if (profile?._id !== claims.id) return null
+    const addresses = Array.isArray(data?.userAddressInfo)
+      ? data.userAddressInfo.map((address) => ownedAddress(address, claims.id))
+        .filter((address) => address !== null).sort((left, right) => left.id.localeCompare(right.id))
+      : []
+
+    return customerProfile(profile, claims.expiresAt, addresses)
+  }
+
+  async function updateAccount(req: IncomingMessage, res: ServerResponse, action: 'profile-name' | 'shipping-address') {
+    const token = tokenFrom(req)
+    const claims = tokenClaims(token)
+    if (!claims) {
+      setCookie(res, '', 0)
+      json(res, 401, { code: 'session-required' })
+      return
+    }
+
+    const input = await readJson(req)
+    const previous = accountWrites.get(claims.id) ?? Promise.resolve()
+    const save = previous.then(() => saveAccount(res, action, token, claims.id, input))
+    const tail = save.catch(() => {})
+    accountWrites.set(claims.id, tail)
+    try {
+      await save
+    } finally {
+      if (accountWrites.get(claims.id) === tail) accountWrites.delete(claims.id)
+    }
+  }
+
+  async function saveAccount(
+    res: ServerResponse, action: 'profile-name' | 'shipping-address', token: string, userId: string,
+    input: RecordValue | null,
+  ) {
+    const current = await sessionFor(token)
+    if (!current) {
+      setCookie(res, '', 0)
+      json(res, 401, { code: 'session-required' })
+      return
+    }
+
+    const headers = { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' }
+    let update: Session
+    if (action === 'profile-name') {
+      const userName = trimField(input?.userName)
+      if (!userName) {
+        json(res, 400, { code: 'invalid-input' })
+        return
+      }
+
+      const { response, payload } = await upstream('/username-change', {
+        method: 'PATCH', headers, body: JSON.stringify({ userName }),
+      })
+      if (!accountWriteSucceeded(res, response, payload)) return
+
+      const saved = record(record(payload.data)?.user)
+      if (saved?._id !== userId || !trimField(saved.userName)) throw new Error('Invalid Komin profile response')
+      update = { ...current, user: { ...current.user, name: trimField(saved.userName) } }
+    } else {
+      const fields = shippingFields(input)
+      const addressId = input?.addressId
+      if (!fields || (addressId !== undefined && typeof addressId !== 'string')) {
+        json(res, 400, { code: 'invalid-input' })
+        return
+      }
+      if (addressId !== undefined && !current.addresses.some(({ id }) => id === addressId)) {
+        json(res, 404, { code: 'address-unavailable' })
+        return
+      }
+
+      if (addressId === undefined && current.addresses.length) {
+        // A retry can arrive after Komin accepted the first request and its response was lost.
+        const alreadySaved = current.addresses.some((address) =>
+          address.note === fields.note && address.address === fields.address
+          && address.township === fields.township && address.city === fields.city)
+        json(res, alreadySaved ? 200 : 409, alreadySaved ? { session: current } : { code: 'address-unavailable' })
+        return
+      }
+
+      const { response, payload } = await upstream(
+        addressId ? '/addresses/' + encodeURIComponent(addressId) : '/addresses',
+        { method: addressId ? 'PATCH' : 'POST', headers, body: JSON.stringify(fields) },
+      )
+      if (!accountWriteSucceeded(res, response, payload)) return
+
+      const saved = ownedAddress(payload.data, userId)
+      if (!saved || (addressId && saved.id !== addressId)) throw new Error('Invalid Komin shipping response')
+      update = {
+        ...current,
+        addresses: addressId ? current.addresses.map((address) => address.id === addressId ? saved : address) : [saved],
+      }
+    }
+
+    json(res, 200, { session: update })
+  }
+
+  function accountWriteSucceeded(
+    res: ServerResponse, response: Response, payload: RecordValue | null,
+  ): payload is RecordValue {
+    if (response.ok && payload?.success === true) return true
+
+    if (response.status === 401 || response.status === 403) {
+      setCookie(res, '', 0)
+      json(res, 401, { code: 'session-required' })
+    } else if (response.status === 429) {
+      json(res, 429, { code: 'rate-limited' })
+    } else if (response.status >= 500) {
+      json(res, 502, { code: 'unavailable' })
+    } else {
+      json(res, 400, { code: 'request-failed' })
+    }
+    return false
+  }
+
+  async function handle(req: IncomingMessage, res: ServerResponse, action: string) {
+    if (action === 'session' && req.method === 'GET') {
+      const token = tokenFrom(req)
+      const session = token ? await sessionFor(token) : null
+      if (token && !session) setCookie(res, '', 0)
+      json(res, 200, { session })
+      return
+    }
+
+    if (req.method !== 'POST') {
+      json(res, 405, { code: 'request-failed' })
+      return
+    }
+    if (!trustedPost(req)) {
+      json(res, 403, { code: 'secure-origin-required' })
+      return
+    }
+    if (action === 'logout') {
+      setCookie(res, '', 0)
+      json(res, 200, { session: null })
+      return
+    }
+    if (req.headers['content-type']?.split(';')[0] !== 'application/json') {
+      json(res, 415, { code: 'request-failed' })
+      return
+    }
+    if (action === 'profile-name' || action === 'shipping-address') {
+      await updateAccount(req, res, action)
+      return
+    }
+    if (!Object.hasOwn(postFields, action)) {
+      json(res, 404, { code: 'request-failed' })
+      return
+    }
+
+    const endpoint = action as AuthAction
+    const body = authBody(await readJson(req), endpoint)
+    if (!body) {
+      json(res, 400, { code: 'invalid-input' })
+      return
+    }
+
+    const { response, payload } = await upstream('/' + endpoint, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    })
+
+    if (!response.ok || payload?.success !== true) {
+      const code = failureCode(endpoint, response.status, payload)
+      json(res, code === 'unavailable' ? 502 : response.status === 429 ? 429 : 400, { code })
+      return
+    }
+
+    if (endpoint !== 'login' && endpoint !== 'verify-otp') {
+      json(res, 200, { phoneNumber: body.phoneNumber })
+      return
+    }
+
+    const data = record(payload.data)
+    const token = data?.token
+    const claims = tokenClaims(token)
+    if (typeof token !== 'string' || !claims) throw new Error('Invalid customer token')
+
+    const session = endpoint === 'verify-otp'
+      ? customerProfile(record(data?.user), claims.expiresAt)
+      : await sessionFor(token)
+    if (!session) {
+      json(res, 403, { code: 'inactive-customer' })
+      return
+    }
+
+    setCookie(res, token, Math.max(0, Math.floor((session.expiresAt - Date.now()) / 1000)))
+    json(res, 200, { session })
+  }
+
+  function middleware(req: IncomingMessage, res: ServerResponse, next: () => void) {
+    const path = req.url?.split('?')[0] ?? ''
+    if (!path.startsWith(prefix)) {
+      next()
+      return
+    }
+
+    void handle(req, res, path.slice(prefix.length)).catch(() => {
+      if (!res.headersSent) json(res, 502, { code: 'unavailable' })
+    })
+  }
+
+  return {
+    name: 'komin-customer-auth',
+    configureServer(server) {
+      server.middlewares.use(middleware)
+    },
+    configurePreviewServer(server) {
+      server.middlewares.use(middleware)
+    },
+  }
+}

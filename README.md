@@ -1,78 +1,33 @@
-# React + TypeScript + Vite
+# Komin DIY Electronic Web Store
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+React and TypeScript storefront built with Vite and React Router. See [Agent.md](Agent.md) for the feature plan.
 
-Currently, two official plugins are available:
+## Local development
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
-
-## React Compiler
-
-The React Compiler is enabled on this template. See [this documentation](https://react.dev/learn/react-compiler) for more information.
-
-Note: This will impact Vite dev & build performances.
-You can also try [the experimental native React Compiler support in plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react/README.md#rust-react-compiler) by using `compiler: true` in the plugin options instead of using the Babel plugin.
-
-## Expanding the ESLint configuration
-
-If you are developing a production application, we recommend updating the configuration to enable type-aware lint rules:
-
-```js
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-
-      // Remove tseslint.configs.recommended and replace with this
-      tseslint.configs.recommendedTypeChecked,
-      // Alternatively, use this for stricter rules
-      tseslint.configs.strictTypeChecked,
-      // Optionally, add this for stylistic rules
-      tseslint.configs.stylisticTypeChecked,
-
-      // Other configs...
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
-
+```sh
+npm ci
+npm run dev
 ```
 
-You can also install [eslint-plugin-react-x](https://npmx.dev/package/eslint-plugin-react-x) and [eslint-plugin-react-dom](https://npmx.dev/package/eslint-plugin-react-dom) for React-specific lint rules:
+Run the project checks and preview a production build locally.
 
-```js
-// eslint.config.js
-import reactX from 'eslint-plugin-react-x'
-import reactDom from 'eslint-plugin-react-dom'
-
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-      // Enable lint rules for React
-      reactX.configs['recommended-typescript'],
-      // Enable lint rules for React DOM
-      reactDom.configs.recommended,
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
-
+```sh
+npm run lint
+npm run typecheck
+npm run build
+npm run preview
 ```
+
+## Customer API
+
+Set `VITE_API_BASE_URL` in `.env` or `.env.local` using [.env.example](.env.example). The base URL includes `/api/v1`. Home and Collections read the published catalog from `GET /stocks` and the newest store banner from `GET /banners?limit=1`.
+
+## Customer sessions
+
+Vite dev and preview mount the same-origin `/api/customer-auth/` handler. It forwards the customer Login, Sign Up, OTP and Password Reset requests to the configured Komin API and stores the session in a `Secure`, `HttpOnly`, `SameSite=Strict` cookie. Open `http://localhost:3000` for account testing on the development machine. Account access from another device uses HTTPS.
+
+## Hosting
+
+Serve the Vite `dist` directory. Configure the static host to serve `index.html` for client-side routes such as `/product/pb1` or `/profile`, while serving existing static assets normally.
+
+Serve `/api/customer-auth/*` through a same-origin HTTPS auth handler alongside the storefront for customer account features. The dev and preview adapter lives in `server/customerAuth.ts`.

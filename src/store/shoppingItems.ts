@@ -1,0 +1,127 @@
+import type { Product } from '../data/products'
+
+export type ShoppingItem = Pick<Product, 'id' | 'name' | 'brand' | 'price' | 'image'>
+
+export interface CartItem extends ShoppingItem {
+  quantity: number
+}
+
+export interface ShoppingData {
+  cart: CartItem[]
+  favorites: ShoppingItem[]
+}
+
+export type ShoppingAction =
+  | { type: 'add' | 'save'; item: ShoppingItem }
+  | { type: 'quantity'; id: string; change: -1 | 1 }
+  | { type: 'checkout-cart'; items: Pick<CartItem, 'id' | 'quantity'>[] }
+  | { type: 'remove-cart' | 'remove-favorite' | 'move-to-cart'; id: string }
+
+export const shoppingStorageVersion = 1
+
+export const emptyShopping: ShoppingData = { cart: [], favorites: [] }
+
+export function shoppingItem({ id, name, brand, price, image }: ShoppingItem): ShoppingItem {
+  return { id, name, brand, price, image }
+}
+
+function changeQuantity(cart: CartItem[], id: string, change: -1 | 1): CartItem[] {
+  return cart.map((item) => item.id === id
+    ? { ...item, quantity: Math.max(1, Math.min(Number.MAX_SAFE_INTEGER, item.quantity + change)) }
+    : item,
+  )
+}
+
+function addItem(cart: CartItem[], item: ShoppingItem): CartItem[] {
+  return cart.some(({ id }) => id === item.id)
+    ? changeQuantity(cart, item.id, 1)
+    : [...cart, { ...item, quantity: 1 }]
+}
+
+export function applyShoppingAction(data: ShoppingData, action: ShoppingAction): ShoppingData {
+  switch (action.type) {
+    case 'add':
+      return { ...data, cart: addItem(data.cart, action.item) }
+    case 'quantity':
+      return { ...data, cart: changeQuantity(data.cart, action.id, action.change) }
+    case 'remove-cart':
+      return { ...data, cart: data.cart.filter(({ id }) => id !== action.id) }
+    case 'checkout-cart': {
+      const checkedOut = new Map(action.items.map(({ id, quantity }) => [id, quantity]))
+      return {
+        ...data,
+        cart: data.cart.flatMap((item) => {
+          const quantity = item.quantity - (checkedOut.get(item.id) ?? 0)
+          return quantity > 0 ? [{ ...item, quantity }] : []
+        }),
+      }
+    }
+    case 'save':
+      return data.favorites.some(({ id }) => id === action.item.id)
+        ? data
+        : { ...data, favorites: [...data.favorites, action.item] }
+    case 'remove-favorite':
+      return { ...data, favorites: data.favorites.filter(({ id }) => id !== action.id) }
+    case 'move-to-cart': {
+      const item = data.favorites.find(({ id }) => id === action.id)
+      if (!item) return data
+
+      return {
+        cart: addItem(data.cart, item),
+        favorites: data.favorites.filter(({ id }) => id !== action.id),
+      }
+    }
+  }
+}
+
+export function cartItemCount(cart: CartItem[]): number {
+  return cart.reduce((total, item) => total + item.quantity, 0)
+}
+
+export function cartAmount(cart: CartItem[]): number {
+  return cart.reduce((total, item) => total + item.price * item.quantity, 0)
+}
+
+function readItem(value: unknown): ShoppingItem {
+  if (typeof value !== 'object' || value === null) throw new Error('Invalid shopping item')
+
+  const { id, name, brand, price, image } = value as Record<string, unknown>
+  if (
+    typeof id !== 'string' || !id.trim() || typeof name !== 'string' || !name.trim()
+    || typeof brand !== 'string' || typeof price !== 'number' || !Number.isFinite(price) || price < 0
+    || (image !== null && (typeof image !== 'string' || !/^https?:\/\//i.test(image)))
+  ) {
+    throw new Error('Invalid shopping item')
+  }
+
+  return { id, name, brand, price, image }
+}
+
+function readCartItem(value: unknown): CartItem {
+  const item = readItem(value)
+  const { quantity } = value as Record<string, unknown>
+  if (typeof quantity !== 'number' || !Number.isSafeInteger(quantity) || quantity < 1) {
+    throw new Error('Invalid cart quantity')
+  }
+
+  return { ...item, quantity }
+}
+
+function readItems<T extends ShoppingItem>(value: unknown, parse: (item: unknown) => T): T[] {
+  if (!Array.isArray(value)) throw new Error('Invalid shopping list')
+
+  const items = value.map(parse)
+  if (new Set(items.map(({ id }) => id)).size !== items.length) throw new Error('Duplicate shopping item')
+
+  return items
+}
+
+export function restoreShopping(raw: string): ShoppingData {
+  const saved: unknown = JSON.parse(raw)
+  if (typeof saved !== 'object' || saved === null || !('version' in saved) || saved.version !== shoppingStorageVersion) {
+    throw new Error('Unsupported saved shopping data')
+  }
+
+  const { cart, favorites } = saved as Record<string, unknown>
+  return { cart: readItems(cart, readCartItem), favorites: readItems(favorites, readItem) }
+}

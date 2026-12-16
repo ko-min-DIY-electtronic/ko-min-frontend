@@ -1,0 +1,230 @@
+.checkout-page {
+  max-width: 64rem;
+  margin-inline: auto;
+}
+
+.checkout-page__header {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding-block-end: 0.75rem;
+  border-bottom: 1px solid var(--store-border);
+}
+
+.checkout-page__header h1 {
+  margin: 0;
+  font-size: clamp(1.5rem, 4vw, 2.25rem);
+  letter-spacing: -0.035em;
+  line-height: 1.15;
+}
+
+.checkout-page__header .collection-page__back {
+  flex: none;
+  width: 2.75rem;
+}
+
+.checkout-notice {
+  padding: 0.875rem 1rem;
+  margin: 1rem 0 0;
+  border: 1px solid #504263;
+  border-radius: 0.75rem;
+  background: #211a2a;
+  color: #ede4fa;
+  line-height: 1.45;
+}
+
+.checkout-grid {
+  display: grid;
+  align-items: start;
+  gap: 1rem;
+  margin-block-start: 1rem;
+}
+
+.checkout-grid:focus {
+  outline: none;
+}
+
+.checkout-panel {
+  min-width: 0;
+  padding: clamp(1rem, 3vw, 1.5rem);
+  border: 1px solid var(--store-border);
+  border-radius: 1rem;
+  background: #151515;
+}
+
+.checkout-panel h2 {
+  margin: 0 0 0.875rem;
+  font-size: 1.125rem;
+}
+
+.checkout-form fieldset {
+  display: grid;
+  gap: 1rem;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.checkout-field {
+  display: grid;
+  gap: 0.375rem;
+}
+
+.checkout-field label {
+  font-size: 0.9375rem;
+  font-weight: 650;
+}
+
+.checkout-field input,
+.checkout-field textarea {
+  width: 100%;
+  min-width: 0;
+  min-height: 3rem;
+  padding: 0.625rem 0.875rem;
+  border: 1px solid #535353;
+  border-radius: 0.625rem;
+  background: #222;
+  color: #fff;
+  font: inherit;
+  font-size: 1rem;
+}
+
+.checkout-field textarea {
+  min-height: 6rem;
+  resize: vertical;
+}
+
+.checkout-field [aria-invalid="true"] {
+  border-color: #ff9297;
+}
+
+.checkout-field p,
+.checkout-submit-error {
+  margin: 0;
+  color: #ffafb1;
+  font-size: 0.875rem;
+}
+
+.checkout-submit-error {
+  margin-block-start: 0.75rem;
+}
+
+.checkout-summary__items {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.checkout-summary__items li {
+  display: grid;
+  grid-template-columns: 3.5rem minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.625rem;
+  padding-block: 0.75rem;
+  border-bottom: 1px solid var(--store-border);
+}
+
+.checkout-summary__photo {
+  position: relative;
+  width: 3.5rem;
+  aspect-ratio: 1;
+  overflow: hidden;
+  border-radius: 0.5rem;
+}
+
+.checkout-summary__photo .catalog-image__fallback {
+  padding: 0.25rem;
+  font-size: 0.625rem;
+}
+
+.checkout-summary__item {
+  overflow-wrap: anywhere;
+}
+
+.checkout-summary__item h3,
+.checkout-summary__item p {
+  margin: 0;
+  font-size: 0.875rem;
+}
+
+.checkout-summary__item p {
+  margin-block-start: 0.25rem;
+  color: var(--store-muted);
+}
+
+.checkout-summary__items strong {
+  font-size: 0.875rem;
+}
+
+.checkout-summary__total {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin: 1rem 0 0;
+  font-size: 1.125rem;
+}
+
+.checkout-action {
+  justify-content: center;
+  width: 100%;
+  margin-block-start: 0.75rem;
+  border-radius: 0.75rem;
+}
+
+.checkout-action:disabled {
+  opacity: 0.65;
+  cursor: default;
+}
+
+.checkout-confirmation .checkout-notice {
+  margin: 0;
+}
+
+.checkout-confirmation__reference {
+  display: grid;
+  gap: 0.25rem;
+  margin: 1.25rem 0;
+  overflow-wrap: anywhere;
+}
+
+.checkout-confirmation__reference span,
+.checkout-confirmation__details dt {
+  color: var(--store-muted);
+  font-size: 0.875rem;
+}
+
+.checkout-confirmation__details {
+  display: grid;
+  gap: 0.875rem;
+  margin: 0;
+}
+
+.checkout-confirmation__details dd {
+  margin: 0.25rem 0 0;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+@media (min-width: 50rem) {
+  .checkout-grid {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 0.9fr);
+  }
+}
+
+@media (max-width: 25rem) {
+  .checkout-summary__items li {
+    grid-template-columns: 3.5rem minmax(0, 1fr);
+  }
+
+  .checkout-summary__photo {
+    grid-row: span 2;
+  }
+
+  .checkout-summary__items strong {
+    grid-column: 2;
+  }
+}
