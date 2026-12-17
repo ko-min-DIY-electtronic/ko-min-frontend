@@ -4,6 +4,8 @@ export type ShoppingItem = Pick<Product, 'id' | 'name' | 'brand' | 'price' | 'im
 
 export interface CartItem extends ShoppingItem {
   quantity: number
+  unitWeight?: number
+  weightUnit?: string
   stockLimit?: number
   wholesaleTiers?: ProductDetail['wholesaleTiers']
 }
@@ -119,7 +121,7 @@ function readItem(value: unknown): ShoppingItem {
 
 function readCartItem(value: unknown): CartItem {
   const item = readItem(value)
-  const { quantity, stockLimit, wholesaleTiers } = value as Record<string, unknown>
+  const { quantity, stockLimit, wholesaleTiers, unitWeight, weightUnit } = value as Record<string, unknown>
   if (typeof quantity !== 'number' || !Number.isSafeInteger(quantity) || quantity < 1) {
     throw new Error('Invalid cart quantity')
   }
@@ -132,7 +134,11 @@ function readCartItem(value: unknown): CartItem {
     return [{ quantity: tier.quantity as number, price: tier.price as number }]
   }).sort((left, right) => left.quantity - right.quantity) : undefined
 
-  return { ...item, quantity, stockLimit: limit, wholesaleTiers: tiers }
+  const weight = typeof unitWeight === 'number' && Number.isFinite(unitWeight) && unitWeight >= 0 ? unitWeight : undefined
+  return {
+    ...item, quantity, stockLimit: limit, wholesaleTiers: tiers,
+    unitWeight: weight, weightUnit: typeof weightUnit === 'string' ? weightUnit.trim() : undefined,
+  }
 }
 
 function readItems<T extends ShoppingItem>(value: unknown, parse: (item: unknown) => T): T[] {

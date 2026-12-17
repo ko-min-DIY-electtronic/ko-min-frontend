@@ -31,7 +31,7 @@ function StoreLayout() {
   const { pathname, key } = useLocation()
   const navigationType = useNavigationType()
   const previousPathname = useRef(pathname)
-  const standalonePage = ['/search-results', '/checkout', '/terms-and-conditions', '/account-detail', '/address', '/order-history', '/chat', '/favorites', '/new-arrivals'].includes(pathname)
+  const standalonePage = ['/search-results', '/checkout', '/checkout/add-address', '/terms-and-conditions', '/account-detail', '/address', '/order-history', '/chat', '/favorites', '/new-arrivals'].includes(pathname)
     || ['/product/:productCode', '/address/:addressId', '/order-detail/:orderId', '/banner/:id', '/section/:tag'].some((pattern) => matchPath(pattern, pathname))
   const main = useRef<HTMLElement>(null)
   const [navHidden, setNavHidden] = useState(false)
@@ -138,7 +138,9 @@ function StoreRoutes() {
         <Route path="address" element={<AddressListPage />} />
         <Route path="address/:addressId" element={<AddressEditPage />} />
         <Route path="terms-and-conditions" element={<TermsPage />} />
-        <Route path="checkout" element={<CheckoutPage />} />
+        <Route path="checkout" element={<CheckoutPage />}>
+          <Route path="add-address" element={null} />
+        </Route>
         <Route element={<CustomerAuthLayout />}>
           <Route path="login" element={<CustomerCredentialsPage key="login" mode="login" />} />
           <Route path="signup" element={<CustomerCredentialsPage key="signup" mode="signup" />} />

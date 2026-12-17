@@ -231,6 +231,7 @@ export function customerAuthPlugin(configuredBase: string | undefined): Plugin {
 
     const headers = { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' }
     let update: Session
+    let savedAddressId: string | undefined
     if (action === 'profile-name') {
       const userName = trimField(input?.userName)
       if (!userName) {
@@ -259,11 +260,12 @@ export function customerAuthPlugin(configuredBase: string | undefined): Plugin {
       }
 
       if (addressId === undefined && current.addresses.length) {
-        const alreadySaved = current.addresses.some((address) =>
+        const alreadySaved = current.addresses.find((address) =>
           address.note === fields.note && address.address === fields.address
           && address.township === fields.township && address.city === fields.city)
         if (alreadySaved || input?.create !== 'true') {
-          json(res, alreadySaved ? 200 : 409, alreadySaved ? { session: current } : { code: 'address-unavailable' })
+          json(res, alreadySaved ? 200 : 409, alreadySaved
+            ? { session: current, addressId: alreadySaved.id } : { code: 'address-unavailable' })
           return
         }
       }
@@ -276,13 +278,14 @@ export function customerAuthPlugin(configuredBase: string | undefined): Plugin {
 
       const saved = ownedAddress(payload.data, userId)
       if (!saved || (addressId && saved.id !== addressId)) throw new Error('Invalid Komin shipping response')
+      savedAddressId = saved.id
       update = {
         ...current,
         addresses: addressId ? current.addresses.map((address) => address.id === addressId ? saved : address) : [...current.addresses, saved],
       }
     }
 
-    json(res, 200, { session: update })
+    json(res, 200, { session: update, addressId: savedAddressId })
   }
 
   function accountWriteSucceeded(
@@ -399,6 +402,21 @@ export function customerAuthPlugin(configuredBase: string | undefined): Plugin {
   }
 
   async function handle(req: IncomingMessage, res: ServerResponse, action: string) {
+    if (action === 'delivery-locations' && req.method === 'GET') {
+      const { response, payload } = await upstream('/delivery')
+      if (!response.ok || payload?.status !== 'success' || !Array.isArray(payload.data)) {
+        json(res, 502, { code: 'unavailable' })
+        return
+      }
+      const locations = payload.data.flatMap((value) => {
+        const entry = record(value)
+        const city = trimField(entry?.city)
+        const township = trimField(entry?.township)
+        return city && township ? [{ city, township }] : []
+      })
+      json(res, 200, { locations })
+      return
+    }
     if (action === 'session' && req.method === 'GET') {
       const token = tokenFrom(req)
       const session = token ? await sessionFor(token) : null

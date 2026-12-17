@@ -86,6 +86,7 @@ function Purchase({ product, onContinue }: { product: ProductDetail; onContinue:
           onClick={() => {
             dispatchShopping({ type: 'set-cart-item', item: {
               ...shoppingItem(product), price: retail, quantity, stockLimit: limit, wholesaleTiers: product.wholesaleTiers,
+              unitWeight: product.unitWeight ?? undefined, weightUnit: product.weightUnit,
             } })
             setConfirmed(true)
           }}>ပစ္စည်း ဝယ်မယ်</button>

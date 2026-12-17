@@ -1,9 +1,10 @@
 import { type FormEvent, type ReactNode, useEffect, useRef, useState } from 'react'
-import { Link } from 'react-router'
+import { Link, Navigate, useLocation, useMatch, useNavigate } from 'react-router'
 import { formatShippingAddress, isValidPhone } from '../auth/customerApi'
 import { useCustomerSession } from '../auth/session'
 import CatalogImage from '../components/CatalogImage'
 import PageHeading from '../components/PageHeading'
+import CheckoutAddressPage, { CheckoutDetailIcon } from './CheckoutAddressDialog'
 import { type CartItem, cartAmount, cartUnitPrice } from '../store/shoppingItems'
 import { takeCartForDemoCheckout, useShopping } from '../store/shoppingStore'
 import { formatCatalogCurrency } from '../utils/currency'
@@ -16,9 +17,14 @@ interface DeliveryDetails {
 }
 
 const paymentOptions = {
-  cod: 'ပစ္စည်းရောက်မှ ပေးချေမယ် (စမ်းသပ်)',
+  cod: 'အိမ်အရောက်ငွေချေ (စမ်းသပ်)',
   kbz: 'KBZPay (စမ်းသပ်)',
 } as const
+
+const paymentChoices = [
+  { value: 'cod', label: 'အိမ်အရောက်ငွေချေ' },
+  { value: 'kbz', label: 'ငွေကြိုရှင်း' },
+] as const
 
 type DemoPayment = keyof typeof paymentOptions
 type CheckoutStep = 1 | 2 | 3 | 4
@@ -32,6 +38,20 @@ interface DemoOrder {
 }
 
 type DeliveryErrors = Partial<Record<keyof DeliveryDetails, string>>
+
+function CheckoutInfoCard({ label, value, icon, wide }: {
+  label: string; value: string; icon: Parameters<typeof CheckoutDetailIcon>[0]['icon']; wide?: boolean
+}) {
+  return (
+    <div className="checkout-info-card" data-wide={wide || undefined}>
+      <dt>
+        <CheckoutDetailIcon icon={icon} />
+        {label}
+      </dt>
+      <dd>{value || '—'}</dd>
+    </div>
+  )
+}
 
 function CheckoutSummary({ items, total, children }: { items: CartItem[]; total: number; children: ReactNode }) {
   return (
@@ -58,6 +78,88 @@ function CheckoutSummary({ items, total, children }: { items: CartItem[]; total:
       <p className="checkout-summary__total"><span>စုစုပေါင်း</span><strong>{formatCatalogCurrency(total)}</strong></p>
       {children}
     </section>
+  )
+}
+
+function PurchasedItems({ items, review = false }: { items: CartItem[]; review?: boolean }) {
+  const subtotal = cartAmount(items)
+  const deliveryFee = 0
+
+  return (
+    <>
+      <section aria-labelledby="checkout-items-title">
+        <div className="checkout-purchased__heading">
+          <h3 id="checkout-items-title">{review ? 'ဝယ်ယူထားသော ပစ္စည်းများ' : 'ပစ္စည်းများစာရင်း'}</h3>
+          {!review && <strong>{items.length} ခု</strong>}
+        </div>
+        <ul className="checkout-purchased__items">
+          {items.map((item) => (
+            <li key={item.id}>
+              <span className="checkout-purchased__quantity">{item.quantity} ခု</span>
+              <div className="checkout-purchased__details">
+                <span>{item.name}</span>
+                {item.unitWeight !== undefined && <small>{item.unitWeight} {item.weightUnit}</small>}
+              </div>
+              <strong>{formatCatalogCurrency(cartUnitPrice(item) * item.quantity)}</strong>
+            </li>
+          ))}
+        </ul>
+      </section>
+      <section className="checkout-purchased__summary" aria-labelledby="checkout-purchased-summary-title">
+        <h3 id="checkout-purchased-summary-title">အော်ဒါ အကျဉ်းချုပ်</h3>
+        <dl>
+          <div><dt>စုစုပေါင်း</dt><dd>{formatCatalogCurrency(subtotal)}</dd></div>
+          <div><dt>ပို့ဆောင်ခ <small>(စမ်းသပ်)</small></dt><dd>{formatCatalogCurrency(deliveryFee)}</dd></div>
+          <div className="checkout-purchased__total"><dt>စုစုပေါင်း</dt><dd>{formatCatalogCurrency(subtotal + deliveryFee)}</dd></div>
+        </dl>
+      </section>
+    </>
+  )
+}
+
+function CheckoutReview({ delivery, items, payment, submitting, onChangePayment }: {
+  delivery: DeliveryDetails
+  items: CartItem[]
+  payment: DemoPayment
+  submitting: boolean
+  onChangePayment: () => void
+}) {
+  const cash = payment === 'cod'
+
+  return (
+    <>
+      <section aria-labelledby="checkout-buyer-title">
+        <h3 id="checkout-buyer-title">ဝယ်ယူသူ အချက်အလက်များ</h3>
+        <dl className="checkout-info-cards">
+          <CheckoutInfoCard label="နာမည်" value={delivery.name} icon="person" />
+          <CheckoutInfoCard label="ဖုန်းနံပါတ်" value={delivery.phone} icon="phone" />
+          <CheckoutInfoCard label="ပို့ဆောင်ရန် လိပ်စာ အတိအကျ" value={delivery.address} icon="pin" wide />
+        </dl>
+      </section>
+      <PurchasedItems items={items} review />
+      <section aria-labelledby="checkout-review-payment-title">
+        <div className="checkout-review__payment-heading">
+          <h3 id="checkout-review-payment-title">ငွေပေးချေမှု</h3>
+          <button className="checkout-review__change" type="button" onClick={onChangePayment} disabled={submitting}>ပြောင်းလဲရန်</button>
+        </div>
+        <dl className="checkout-review__payment">
+          <div>
+            <dt><span className="checkout-review__currency" aria-hidden="true">$</span>ငွေပေးချေမှု</dt>
+            <dd>{cash ? 'အိမ်အရောက်ငွေချေ' : 'ငွေကြိုရှင်း'}</dd>
+          </div>
+          <div>
+            <dt>
+              <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7">
+                <path d="M20 8V6a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2m0 0v12a2 2 0 0 0 2 2h15V8H5a2 2 0 0 1-2-2Zm17 5h-5a2 2 0 0 0 0 4h5" />
+              </svg>
+              ငွေပေးချေမှု နည်းလမ်း
+            </dt>
+            <dd>{cash ? 'ငွေသား' : <img src={import.meta.env.BASE_URL + 'kpay.png'} width="32" height="32" alt="KBZPay" />}</dd>
+          </div>
+        </dl>
+        <p className="checkout-payment__note">စမ်းသပ် အော်ဒါ</p>
+      </section>
+    </>
   )
 }
 
@@ -96,7 +198,7 @@ export function TermsPage() {
 
 export default function CheckoutPage() {
   const { cart } = useShopping()
-  const { session, demoProfile } = useCustomerSession()
+  const { checking, session, demoProfile } = useCustomerSession()
   const [draft, setDraft] = useState<Partial<DeliveryDetails>>({})
   const [errors, setErrors] = useState<DeliveryErrors>({})
   const [submissionError, setSubmissionError] = useState('')
@@ -104,16 +206,24 @@ export default function CheckoutPage() {
   const [step, setStep] = useState<CheckoutStep>(1)
   const [payment, setPayment] = useState<DemoPayment>()
   const [addressId, setAddressId] = useState('')
+  const addingAddress = useMatch('/checkout/add-address') !== null
+  const { state } = useLocation()
+  const navigate = useNavigate()
   const [review, setReview] = useState<DeliveryDetails | null>(null)
   const [order, setOrder] = useState<DemoOrder | null>(null)
   const attempt = useRef<AbortController | null>(null)
   const confirmation = useRef<HTMLDivElement>(null)
   const reviewPanel = useRef<HTMLDivElement>(null)
-  const shippingAddress = session?.addresses?.[0]
-  const values = {
-    name: draft.name ?? session?.user.name ?? demoProfile?.name ?? '',
-    phone: draft.phone ?? session?.user.phoneNumber ?? demoProfile?.phone ?? '',
-    address: draft.address ?? (shippingAddress ? formatShippingAddress(shippingAddress) : demoProfile?.address) ?? '',
+  const addresses = session?.addresses ?? []
+  const shippingAddress = addresses.find(({ id }) => id === addressId) ?? addresses[0]
+  const values = session ? {
+    name: session.user.name,
+    phone: session.user.phoneNumber,
+    address: shippingAddress ? formatShippingAddress(shippingAddress) : '',
+  } : {
+    name: draft.name ?? demoProfile?.name ?? '',
+    phone: draft.phone ?? demoProfile?.phone ?? '',
+    address: draft.address ?? demoProfile?.address ?? '',
   }
 
   useEffect(() => () => attempt.current?.abort(), [])
@@ -134,6 +244,7 @@ export default function CheckoutPage() {
 
   function reviewDelivery(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
+    if (checking) return
 
     const form = event.currentTarget
     const delivery = { name: values.name.trim(), phone: values.phone.trim(), address: values.address.trim() }
@@ -142,17 +253,18 @@ export default function CheckoutPage() {
     if (!isValidPhone(delivery.phone)) {
       invalid.phone = 'ဂဏန်း ၇ လုံးမှ ၁၅ လုံးအတွင်း ဖုန်းနံပါတ် ထည့်ပါ'
     }
-    if (!delivery.address) invalid.address = 'ပို့ဆောင်ရမည့် လိပ်စာ ထည့်ပါ'
+    if (!delivery.address) invalid.address = session ? 'ပို့ဆောင်ရမယ့် လိပ်စာ ထည့်ပြီး ရွေးပါ' : 'ပို့ဆောင်ရမည့် လိပ်စာ ထည့်ပါ'
     setErrors(invalid)
 
     const firstError = Object.keys(invalid)[0]
     if (firstError) {
-      const field = form.elements.namedItem(firstError)
+      const field = firstError === 'address' && session
+        ? form.querySelector('.checkout-address-add') : form.elements.namedItem(firstError)
       if (field instanceof HTMLElement) field.focus()
       return
     }
 
-    setDraft(delivery)
+    if (!session) setDraft(delivery)
     setReview(delivery)
     setStep(2)
   }
@@ -184,7 +296,32 @@ export default function CheckoutPage() {
     }
   }
 
+  if (addingAddress) {
+    if (checking) return <p role="status">အကောင့် စစ်ဆေးနေပါတယ်…</p>
+    if (!session || !cart.length) return <Navigate to="/checkout" replace />
+
+    return (
+      <CheckoutAddressPage onClose={() => {
+        if (state?.fromCheckout === true) void navigate(-1)
+        else void navigate('/checkout', { replace: true })
+      }} onSaved={(id) => {
+        setAddressId(id)
+        setErrors((current) => ({ ...current, address: undefined }))
+      }} />
+    )
+  }
+
   const title = order ? 'စမ်းသပ်အော်ဒါ အတည်ပြုပြီးပါပြီ' : 'စစ်ဆေးပါ'
+  const stepTitles: Record<CheckoutStep, string> = {
+    1: 'အရေးကြီးသော အချက်အလက်များ',
+    2: 'ဝယ်ယူထားသော ပစ္စည်းများ',
+    3: 'ငွေပေးချေမှုဆိုင်ရာ အချက်အလက်များ',
+    4: 'အော်ဒါ အကျဉ်းချုပ်',
+  }
+  function goBack() {
+    setStep(step === 4 ? 3 : step === 3 ? 2 : 1)
+    setSubmissionError('')
+  }
   const backIcon = (
     <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
       <path d="M19 12H5m7 7-7-7 7-7" />
@@ -192,20 +329,28 @@ export default function CheckoutPage() {
   )
 
   return (
-    <section className="checkout-page">
+    <section className="checkout-page checkout-flow" data-delivery-step={step === 1 && !order && cart.length > 0 || undefined}
+      data-items-step={step === 2 && !order && cart.length > 0 || undefined}
+      data-payment-step={step === 3 && !order && cart.length > 0 || undefined}
+      data-review-step={step === 4 && !order && (cart.length > 0 || submitting) || undefined}>
       <header className="checkout-page__header">
         {step > 1 && !order ? (
           <button className="collection-page__back checkout-page__back" type="button" disabled={submitting}
-            aria-label="ယခင်အဆင့်သို့ ပြန်မယ်" onClick={() => {
-              setStep(step === 4 ? 3 : step === 3 ? 2 : 1)
-              setSubmissionError('')
-            }}>{backIcon}</button>
+            aria-label="ယခင်အဆင့်သို့ ပြန်မယ်" onClick={goBack}>{backIcon}</button>
         ) : (
           <Link className="collection-page__back" to={order ? '/' : '/cart'} replace={Boolean(order)}
             aria-label={order ? 'ပင်မသို့ ပြန်မယ်' : 'စျေးခြင်းသို့ ပြန်မယ်'}>{backIcon}</Link>
         )}
         <PageHeading title={title} />
+        {!order && cart.length > 0 && <span className="checkout-page__progress">စုစုပေါင်း အဆင့် ၄ ဆင့်</span>}
       </header>
+
+      {!order && (cart.length > 0 || submitting) && (
+        <div className="checkout-step-heading">
+          <h2>{stepTitles[step]}</h2>
+          <span className="checkout-step-heading__badge">အဆင့် နံပါတ် {['', '၁', '၂', '၃', '၄'][step]}</span>
+        </div>
+      )}
 
       {order ? (
         <div className="checkout-grid" ref={confirmation} tabIndex={-1} aria-label="စမ်းသပ်အော်ဒါပြေစာ">
@@ -234,92 +379,140 @@ export default function CheckoutPage() {
         </div>
       ) : review && step > 1 ? (
         <>
-          <p className="checkout-notice">စမ်းသပ် Checkout · အဆင့် နံပါတ် {step}</p>
-          <div className="checkout-grid" ref={reviewPanel} tabIndex={-1} aria-label="အော်ဒါ ပြန်စစ်မယ်" aria-busy={submitting}>
+          <div className={step === 2 ? 'checkout-purchased' : step === 3 ? 'checkout-payment' : 'checkout-review'}
+            ref={reviewPanel} tabIndex={-1} aria-label={stepTitles[step]} aria-busy={submitting}>
             {step === 2 ? (
-              <CheckoutSummary items={cart} total={cartAmount(cart)}>
-                <button className="store-button checkout-action" type="button" onClick={() => setStep(3)}>မှန်ကန်ပါတယ် · ဆက်သွားမယ်</button>
-              </CheckoutSummary>
+              <PurchasedItems items={cart} />
             ) : step === 3 ? (
-              <form className="checkout-panel checkout-form" onSubmit={(event) => {
+              <form id="checkout-payment-form" onSubmit={(event) => {
                 event.preventDefault()
                 if (payment) setStep(4)
               }}>
-                <h2>ငွေပေးချေမှု နည်းလမ်း</h2>
-                <fieldset className="checkout-methods">
-                  <legend>စမ်းသပ် နည်းလမ်း ရွေးပါ</legend>
-                  {(Object.keys(paymentOptions) as DemoPayment[]).map((method) => (
-                    <label key={method}><input type="radio" name="demo-payment" checked={payment === method}
-                      onChange={() => setPayment(method)} required /> {paymentOptions[method]}</label>
-                  ))}
+                <fieldset className="checkout-payment__group">
+                  <legend>ငွေပေးချေမှု</legend>
+                  <div className="checkout-payment__card">
+                    {paymentChoices.map(({ value, label }) => (
+                      <label key={value}>
+                        <input type="radio" name="demo-payment" value={value} checked={payment === value}
+                          onChange={() => setPayment(value)} required />
+                        <span>{label}</span>
+                      </label>
+                    ))}
+                  </div>
                 </fieldset>
-                <button className="store-button checkout-action" type="submit" disabled={!payment}>အော်ဒါ ပြန်စစ်မယ်</button>
+                {payment === 'kbz' && (
+                  <fieldset className="checkout-payment__group">
+                    <legend>ငွေပေးချေမှု နည်းလမ်း</legend>
+                    <div className="checkout-payment__card">
+                      <label className="checkout-payment__provider">
+                        <img src={import.meta.env.BASE_URL + 'kpay.png'} width="32" height="32" alt="" />
+                        <span>KBZPay</span>
+                        <input type="radio" name="demo-provider" value="kbzpay" defaultChecked />
+                      </label>
+                    </div>
+                  </fieldset>
+                )}
+                <p className="checkout-payment__note">စမ်းသပ် ငွေပေးချေမှု</p>
               </form>
-            ) : (
+            ) : payment && (
               <>
-                <section className="checkout-panel">
-                  <h2>ပို့ဆောင်ရန် အချက်အလက်</h2>
-                  <dl className="checkout-confirmation__details">
-                    <div><dt>နာမည်</dt><dd>{review.name}</dd></div>
-                    <div><dt>ဖုန်းနံပါတ်</dt><dd>{review.phone}</dd></div>
-                    <div><dt>ပို့ဆောင်ရမည့် လိပ်စာ</dt><dd>{review.address}</dd></div>
-                    {payment && <div><dt>ငွေပေးချေမှု</dt><dd>{paymentOptions[payment]}</dd></div>}
-                  </dl>
-                </section>
-                <CheckoutSummary items={cart} total={cartAmount(cart)}>
-                  {submissionError && <p className="checkout-submit-error" role="alert">{submissionError}</p>}
-                  <button className="store-button checkout-action" type="button" disabled={submitting || !payment} onClick={() => { void placeOrder() }}>
-                    {submitting ? 'စမ်းသပ်အော်ဒါ တင်နေပါတယ်…' : 'စမ်းသပ်အော်ဒါ တင်မယ်'}
-                  </button>
-                </CheckoutSummary>
+                <CheckoutReview delivery={review} items={cart} payment={payment} submitting={submitting} onChangePayment={goBack} />
+                {submissionError && <p className="checkout-submit-error" role="alert">{submissionError}</p>}
               </>
             )}
           </div>
         </>
       ) : (
         <>
-          <p className="checkout-notice">စမ်းသပ် Checkout · အဆင့် နံပါတ် ၁</p>
-          <form className="checkout-grid checkout-contact" noValidate onSubmit={reviewDelivery}>
-            <section className="checkout-panel checkout-form" aria-labelledby="checkout-delivery-title">
-              <h2 id="checkout-delivery-title">ဆက်သွယ်ရန် အချက်အလက်</h2>
-              <fieldset disabled={submitting}>
-                {Boolean(session?.addresses?.length) && (
-                  <div className="checkout-field">
-                    <label htmlFor="checkout-address-selection">သိမ်းထားတဲ့ လိပ်စာ</label>
-                    <select id="checkout-address-selection" value={addressId} onChange={(event) => {
-                      const id = event.target.value
-                      setAddressId(id)
-                      const chosen = session?.addresses?.find((entry) => entry.id === id)
-                      if (chosen) edit('address', formatShippingAddress(chosen))
-                    }}>
-                      <option value="">ကိုယ်တိုင် ဖြည့်မယ်</option>
-                      {session?.addresses?.map((entry) => <option key={entry.id} value={entry.id}>{entry.note} · {formatShippingAddress(entry)}</option>)}
-                    </select>
+          <form id="checkout-delivery-form" className="checkout-grid checkout-contact" noValidate onSubmit={reviewDelivery}>
+            {checking ? <p role="status">အကောင့် စစ်ဆေးနေပါတယ်…</p> : session ? (
+              <>
+                <section className="checkout-delivery-section" aria-labelledby="checkout-contact-title">
+                  <h3 id="checkout-contact-title">ဆက်သွယ်ရန်</h3>
+                  <dl className="checkout-info-cards">
+                    <CheckoutInfoCard label="နာမည်" value={values.name} icon="person" />
+                    <CheckoutInfoCard label="ဖုန်းနံပါတ်" value={values.phone} icon="phone" />
+                  </dl>
+                  {(errors.name || errors.phone) && <p className="checkout-submit-error" role="alert">{errors.name || errors.phone}</p>}
+                </section>
+                <section className="checkout-delivery-section" aria-labelledby="checkout-address-title">
+                  <div className="checkout-address-heading">
+                    <h3 id="checkout-address-title">ပို့ဆောင်ရမယ့် နေရပ်လိပ်စာ</h3>
+                    <Link className="store-button checkout-address-add" to="/checkout/add-address"
+                      state={{ fromCheckout: true }}>လိပ်စာ ထည့်မယ်</Link>
                   </div>
-                )}
-                <div className="checkout-field">
-                  <label htmlFor="checkout-name">နာမည်</label>
-                  <input id="checkout-name" name="name" value={values.name} onChange={(event) => edit('name', event.target.value)}
-                    autoComplete="name" required aria-invalid={Boolean(errors.name)} aria-describedby={errors.name ? 'checkout-name-error' : undefined} />
-                  {errors.name && <p id="checkout-name-error" role="alert">{errors.name}</p>}
-                </div>
-                <div className="checkout-field">
-                  <label htmlFor="checkout-phone">ဖုန်းနံပါတ်</label>
-                  <input id="checkout-phone" name="phone" type="tel" value={values.phone} onChange={(event) => edit('phone', event.target.value)}
-                    autoComplete="tel" required aria-invalid={Boolean(errors.phone)} aria-describedby={errors.phone ? 'checkout-phone-error' : undefined} />
-                  {errors.phone && <p id="checkout-phone-error" role="alert">{errors.phone}</p>}
-                </div>
-                <div className="checkout-field">
-                  <label htmlFor="checkout-address">ပို့ဆောင်ရမည့် လိပ်စာ</label>
-                  <textarea id="checkout-address" name="address" rows={3} value={values.address} onChange={(event) => { setAddressId(''); edit('address', event.target.value) }}
-                    autoComplete="street-address" required aria-invalid={Boolean(errors.address)} aria-describedby={errors.address ? 'checkout-address-error' : undefined} />
-                  {errors.address && <p id="checkout-address-error" role="alert">{errors.address}</p>}
-                </div>
-              </fieldset>
-            </section>
-            <button className="store-button checkout-action" type="submit">မှန်ကန်ပါတယ် · ဆက်သွားမယ်</button>
+                  {addresses.length > 0 ? (
+                    <fieldset className="checkout-address-options">
+                      <legend className="checkout-address-options__label">သိမ်းထားတဲ့ လိပ်စာ ရွေးပါ</legend>
+                      {addresses.map((address) => (
+                        <label key={address.id}>
+                          <input type="radio" name="saved-address" value={address.id} checked={shippingAddress?.id === address.id}
+                            onChange={() => { setAddressId(address.id); setErrors((current) => ({ ...current, address: undefined })) }} />
+                          <span>{address.note}</span>
+                        </label>
+                      ))}
+                    </fieldset>
+                  ) : <p>သိမ်းထားတဲ့ လိပ်စာ မရှိသေးပါ</p>}
+                  {shippingAddress && (
+                    <dl className="checkout-info-cards">
+                      <CheckoutInfoCard label="မြို့" value={shippingAddress.city} icon="city" />
+                      <CheckoutInfoCard label="မြို့နယ်" value={shippingAddress.township} icon="home" />
+                      <CheckoutInfoCard label="ပို့ဆောင်ရန် လိပ်စာ အတိအကျ" value={shippingAddress.address} icon="pin" wide />
+                    </dl>
+                  )}
+                  {errors.address && <p className="checkout-submit-error" role="alert">{errors.address}</p>}
+                </section>
+              </>
+            ) : (
+              <section className="checkout-panel checkout-form" aria-labelledby="checkout-delivery-title">
+                <h3 id="checkout-delivery-title">ဆက်သွယ်ရန်</h3>
+                {!demoProfile && <p>သိမ်းထားတဲ့ လိပ်စာသုံးရန် <Link to="/login">အကောင့်ဝင်မယ်</Link></p>}
+                <fieldset>
+                  <div className="checkout-field">
+                    <label htmlFor="checkout-name">နာမည်</label>
+                    <input id="checkout-name" name="name" value={values.name} onChange={(event) => edit('name', event.target.value)}
+                      autoComplete="name" required aria-invalid={Boolean(errors.name)} aria-describedby={errors.name ? 'checkout-name-error' : undefined} />
+                    {errors.name && <p id="checkout-name-error" role="alert">{errors.name}</p>}
+                  </div>
+                  <div className="checkout-field">
+                    <label htmlFor="checkout-phone">ဖုန်းနံပါတ်</label>
+                    <input id="checkout-phone" name="phone" type="tel" value={values.phone} onChange={(event) => edit('phone', event.target.value)}
+                      autoComplete="tel" required aria-invalid={Boolean(errors.phone)} aria-describedby={errors.phone ? 'checkout-phone-error' : undefined} />
+                    {errors.phone && <p id="checkout-phone-error" role="alert">{errors.phone}</p>}
+                  </div>
+                  <div className="checkout-field">
+                    <label htmlFor="checkout-address">ပို့ဆောင်ရမည့် လိပ်စာ</label>
+                    <textarea id="checkout-address" name="address" rows={3} value={values.address} onChange={(event) => edit('address', event.target.value)}
+                      autoComplete="street-address" required aria-invalid={Boolean(errors.address)} aria-describedby={errors.address ? 'checkout-address-error' : undefined} />
+                    {errors.address && <p id="checkout-address-error" role="alert">{errors.address}</p>}
+                  </div>
+                </fieldset>
+              </section>
+            )}
           </form>
         </>
+      )}
+      {!order && (cart.length > 0 || submitting) && (
+        <div className="checkout-bottom-bar">
+          {step === 1 ? (
+            <Link className="checkout-bottom-bar__back" to="/cart">ပြန်သွားမယ်</Link>
+          ) : (
+            <button className="checkout-bottom-bar__back" type="button" disabled={submitting} onClick={goBack}>
+              {step === 4 ? 'ပြန်စစ်မယ်' : 'ပြန်သွားမယ်'}
+            </button>
+          )}
+          {step === 1 ? (
+            <button className="checkout-bottom-bar__primary" type="submit" form="checkout-delivery-form" disabled={checking}>မှန်ကန်ပါတယ်</button>
+          ) : step === 2 ? (
+            <button className="checkout-bottom-bar__primary" type="button" onClick={() => setStep(3)}>မှန်ကန်ပါတယ်</button>
+          ) : step === 3 ? (
+            <button className="checkout-bottom-bar__primary" type="submit" form="checkout-payment-form" disabled={!payment}>ငွေပေးချေမယ်</button>
+          ) : (
+            <button className="checkout-bottom-bar__primary" type="button" disabled={submitting || !payment} onClick={() => { void placeOrder() }}>
+              {submitting ? 'အော်ဒါ တင်နေပါတယ်…' : 'အော်ဒါ တင်မယ်'}
+            </button>
+          )}
+        </div>
       )}
     </section>
   )
