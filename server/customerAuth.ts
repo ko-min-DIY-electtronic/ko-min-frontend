@@ -259,12 +259,13 @@ export function customerAuthPlugin(configuredBase: string | undefined): Plugin {
       }
 
       if (addressId === undefined && current.addresses.length) {
-        // A retry can arrive after Komin accepted the first request and its response was lost.
         const alreadySaved = current.addresses.some((address) =>
           address.note === fields.note && address.address === fields.address
           && address.township === fields.township && address.city === fields.city)
-        json(res, alreadySaved ? 200 : 409, alreadySaved ? { session: current } : { code: 'address-unavailable' })
-        return
+        if (alreadySaved || input?.create !== 'true') {
+          json(res, alreadySaved ? 200 : 409, alreadySaved ? { session: current } : { code: 'address-unavailable' })
+          return
+        }
       }
 
       const { response, payload } = await upstream(
@@ -277,7 +278,7 @@ export function customerAuthPlugin(configuredBase: string | undefined): Plugin {
       if (!saved || (addressId && saved.id !== addressId)) throw new Error('Invalid Komin shipping response')
       update = {
         ...current,
-        addresses: addressId ? current.addresses.map((address) => address.id === addressId ? saved : address) : [saved],
+        addresses: addressId ? current.addresses.map((address) => address.id === addressId ? saved : address) : [...current.addresses, saved],
       }
     }
 
@@ -302,6 +303,101 @@ export function customerAuthPlugin(configuredBase: string | undefined): Plugin {
     return false
   }
 
+  function orderSummary(value: unknown) {
+    const item = record(value)
+    const id = trimField(item?._id)
+    if (!/^[a-f\d]{24}$/i.test(id)) return null
+    return {
+      id,
+      status: trimField(item?.status),
+      date: trimField(item?.createdAt),
+      total: nonNegativeAmount(item?.finalAmount) ?? nonNegativeAmount(item?.totalAmount),
+      paymentMethod: trimField(item?.paymentMethod),
+    }
+  }
+
+  function nonNegativeAmount(value: unknown): number | null {
+    return typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : null
+  }
+
+  async function customerActivity(req: IncomingMessage, res: ServerResponse, action: string) {
+    const token = tokenFrom(req)
+    const claims = tokenClaims(token)
+    if (!claims || !await sessionFor(token)) {
+      setCookie(res, '', 0)
+      json(res, 401, { code: 'session-required' })
+      return
+    }
+    const headers = { Authorization: 'Bearer ' + token }
+    if (action === 'chat-send') {
+      const message = trimField((await readJson(req))?.message)
+      if (!message || message.length > 1000) {
+        json(res, 400, { code: 'invalid-input' })
+        return
+      }
+      const { response, payload } = await upstream('/chat/message', {
+        method: 'POST', headers: { ...headers, 'Content-Type': 'application/json' }, body: JSON.stringify({ message }),
+      })
+      if (accountWriteSucceeded(res, response, payload)) json(res, 200, { sent: true })
+      return
+    }
+
+    if (action === 'chat-messages') {
+      const { response, payload } = await upstream('/messages?page=1&limit=20', { headers })
+      if (!accountWriteSucceeded(res, response, payload)) return
+      const messages = record(payload.data)?.messages
+      if (!Array.isArray(messages)) throw new Error('Invalid chat response')
+      json(res, 200, { messages: messages.flatMap((value) => {
+        const item = record(value)
+        const id = trimField(item?._id)
+        if (!id || !item) return []
+        return [{
+          id, own: item.senderModel === 'User', date: trimField(item.createdAt),
+          kind: trimField(item.messageType) || 'text',
+          text: !item.messageType || item.messageType === 'text' ? trimField(item.message) : '',
+        }]
+      }).reverse() })
+      return
+    }
+
+    const { response, payload } = await upstream('/user/orders', { headers })
+    if (!accountWriteSucceeded(res, response, payload)) return
+    const orders = record(payload.data)?.orders
+    if (!Array.isArray(orders)) throw new Error('Invalid orders response')
+    const summaries = orders.map(orderSummary).filter((entry) => entry !== null)
+    if (action === 'orders') {
+      json(res, 200, { orders: summaries })
+      return
+    }
+
+    const orderId = action.slice('orders/'.length)
+    if (!summaries.some(({ id }) => id === orderId)) {
+      json(res, 404, { code: 'order-unavailable' })
+      return
+    }
+    const detail = await upstream('/order/' + encodeURIComponent(orderId), { headers })
+    if (detail.response.status === 404) {
+      json(res, 404, { code: 'order-unavailable' })
+      return
+    }
+    if (!accountWriteSucceeded(res, detail.response, detail.payload)) return
+    const data = record(detail.payload.data)
+    const owner = record(data?.userId)?._id ?? data?.userId
+    const summary = orderSummary(data)
+    if (!data || !summary || summary.id !== orderId || owner !== claims.id) {
+      json(res, 404, { code: 'order-unavailable' })
+      return
+    }
+    const items = Array.isArray(data.products) ? data.products.flatMap((value) => {
+      const item = record(value)
+      const name = trimField(item?.name)
+      const price = nonNegativeAmount(item?.unitPrice)
+      const quantity = nonNegativeAmount(item?.quantity)
+      return name && price !== null && quantity ? [{ name, price, quantity }] : []
+    }) : []
+    json(res, 200, { order: { ...summary, address: trimField(data.address), items } })
+  }
+
   async function handle(req: IncomingMessage, res: ServerResponse, action: string) {
     if (action === 'session' && req.method === 'GET') {
       const token = tokenFrom(req)
@@ -311,6 +407,10 @@ export function customerAuthPlugin(configuredBase: string | undefined): Plugin {
       return
     }
 
+    if (req.method === 'GET' && (action === 'orders' || /^orders\/[a-f\d]{24}$/i.test(action) || action === 'chat-messages')) {
+      await customerActivity(req, res, action)
+      return
+    }
     if (req.method !== 'POST') {
       json(res, 405, { code: 'request-failed' })
       return
@@ -326,6 +426,10 @@ export function customerAuthPlugin(configuredBase: string | undefined): Plugin {
     }
     if (req.headers['content-type']?.split(';')[0] !== 'application/json') {
       json(res, 415, { code: 'request-failed' })
+      return
+    }
+    if (action === 'chat-send') {
+      await customerActivity(req, res, action)
       return
     }
     if (action === 'profile-name' || action === 'shipping-address') {

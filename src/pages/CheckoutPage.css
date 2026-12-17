@@ -26,10 +26,10 @@
 .checkout-notice {
   padding: 0.875rem 1rem;
   margin: 1rem 0 0;
-  border: 1px solid #504263;
+  border: 1px solid var(--store-border);
   border-radius: 0.75rem;
-  background: #211a2a;
-  color: #ede4fa;
+  background: #e7eeea;
+  color: var(--store-primary);
   line-height: 1.45;
 }
 
@@ -49,7 +49,7 @@
   padding: clamp(1rem, 3vw, 1.5rem);
   border: 1px solid var(--store-border);
   border-radius: 1rem;
-  background: #151515;
+  background: var(--store-surface);
 }
 
 .checkout-panel h2 {
@@ -84,8 +84,8 @@
   padding: 0.625rem 0.875rem;
   border: 1px solid #535353;
   border-radius: 0.625rem;
-  background: #222;
-  color: #fff;
+  background: var(--store-background);
+  color: var(--store-text);
   font: inherit;
   font-size: 1rem;
 }
@@ -102,7 +102,7 @@
 .checkout-field p,
 .checkout-submit-error {
   margin: 0;
-  color: #ffafb1;
+  color: var(--store-danger);
   font-size: 0.875rem;
 }
 
@@ -227,4 +227,66 @@
   .checkout-summary__items strong {
     grid-column: 2;
   }
+}
+
+.checkout-page__header {
+  padding: 0.5rem;
+  background: var(--store-surface);
+}
+
+.checkout-page__header h1 {
+  line-height: 1.45;
+  letter-spacing: normal;
+}
+
+.checkout-page__back {
+  border: 0;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+
+.checkout-contact {
+  grid-template-columns: minmax(0, 1fr);
+  max-width: 42rem;
+  margin-inline: auto;
+}
+
+@media (max-width: 43.75rem) {
+  .checkout-page {
+    padding-inline: max(1rem, env(safe-area-inset-left)) max(1rem, env(safe-area-inset-right));
+  }
+}
+
+.checkout-field select {
+  width: 100%;
+  min-width: 0;
+  min-height: 3rem;
+  padding: 0.5rem;
+  border: 1px solid var(--store-border);
+  border-radius: 0.625rem;
+  background: var(--store-background);
+  color: var(--store-text);
+  font: inherit;
+}
+
+.checkout-methods label {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.5rem;
+  border: 1px solid var(--store-border);
+  border-radius: 0.625rem;
+}
+
+.terms-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin-block-start: 1.25rem;
+}
+
+.terms-actions__button {
+  flex: 1 1 10rem;
+  min-height: 3rem;
 }

@@ -1,9 +1,11 @@
-import type { Product } from '../data/products'
+import type { Product, ProductDetail } from '../data/products'
 
 export type ShoppingItem = Pick<Product, 'id' | 'name' | 'brand' | 'price' | 'image'>
 
 export interface CartItem extends ShoppingItem {
   quantity: number
+  stockLimit?: number
+  wholesaleTiers?: ProductDetail['wholesaleTiers']
 }
 
 export interface ShoppingData {
@@ -13,6 +15,7 @@ export interface ShoppingData {
 
 export type ShoppingAction =
   | { type: 'add' | 'save'; item: ShoppingItem }
+  | { type: 'set-cart-item'; item: CartItem }
   | { type: 'quantity'; id: string; change: -1 | 1 }
   | { type: 'checkout-cart'; items: Pick<CartItem, 'id' | 'quantity'>[] }
   | { type: 'remove-cart' | 'remove-favorite' | 'move-to-cart'; id: string }
@@ -27,7 +30,7 @@ export function shoppingItem({ id, name, brand, price, image }: ShoppingItem): S
 
 function changeQuantity(cart: CartItem[], id: string, change: -1 | 1): CartItem[] {
   return cart.map((item) => item.id === id
-    ? { ...item, quantity: Math.max(1, Math.min(Number.MAX_SAFE_INTEGER, item.quantity + change)) }
+    ? { ...item, quantity: Math.max(1, Math.min(item.stockLimit ?? Number.MAX_SAFE_INTEGER, item.quantity + change)) }
     : item,
   )
 }
@@ -42,6 +45,14 @@ export function applyShoppingAction(data: ShoppingData, action: ShoppingAction):
   switch (action.type) {
     case 'add':
       return { ...data, cart: addItem(data.cart, action.item) }
+    case 'set-cart-item': {
+      const index = data.cart.findIndex(({ id }) => id === action.item.id)
+      return {
+        ...data,
+        cart: index < 0 ? [...data.cart, action.item] : data.cart.map((item, position) =>
+          position === index ? action.item : item),
+      }
+    }
     case 'quantity':
       return { ...data, cart: changeQuantity(data.cart, action.id, action.change) }
     case 'remove-cart':
@@ -78,8 +89,17 @@ export function cartItemCount(cart: CartItem[]): number {
   return cart.reduce((total, item) => total + item.quantity, 0)
 }
 
+export function cartUnitPrice({ price, quantity, wholesaleTiers }: CartItem): number {
+  if (quantity < 2) return price
+  for (let index = (wholesaleTiers?.length ?? 0) - 1; index >= 0; index--) {
+    const tier = wholesaleTiers?.[index]
+    if (tier && quantity >= tier.quantity) return tier.price
+  }
+  return price
+}
+
 export function cartAmount(cart: CartItem[]): number {
-  return cart.reduce((total, item) => total + item.price * item.quantity, 0)
+  return cart.reduce((total, item) => total + cartUnitPrice(item) * item.quantity, 0)
 }
 
 function readItem(value: unknown): ShoppingItem {
@@ -99,12 +119,20 @@ function readItem(value: unknown): ShoppingItem {
 
 function readCartItem(value: unknown): CartItem {
   const item = readItem(value)
-  const { quantity } = value as Record<string, unknown>
+  const { quantity, stockLimit, wholesaleTiers } = value as Record<string, unknown>
   if (typeof quantity !== 'number' || !Number.isSafeInteger(quantity) || quantity < 1) {
     throw new Error('Invalid cart quantity')
   }
 
-  return { ...item, quantity }
+  const limit = typeof stockLimit === 'number' && Number.isSafeInteger(stockLimit) && stockLimit >= quantity
+    ? stockLimit : undefined
+  const tiers = Array.isArray(wholesaleTiers) ? wholesaleTiers.flatMap((tier) => {
+    if (!tier || !Number.isSafeInteger(tier.quantity) || tier.quantity < 1
+      || !Number.isFinite(tier.price) || tier.price < 0) return []
+    return [{ quantity: tier.quantity as number, price: tier.price as number }]
+  }).sort((left, right) => left.quantity - right.quantity) : undefined
+
+  return { ...item, quantity, stockLimit: limit, wholesaleTiers: tiers }
 }
 
 function readItems<T extends ShoppingItem>(value: unknown, parse: (item: unknown) => T): T[] {

@@ -16,7 +16,7 @@ export default function FavoriteToggle({
     <button
       className={className}
       type="button"
-      aria-label={'Favorite ' + product.name}
+      aria-label={product.name + ' ကို သိမ်းမယ်'}
       aria-pressed={saved}
       onClick={() => toggleFavorite(product)}
     >

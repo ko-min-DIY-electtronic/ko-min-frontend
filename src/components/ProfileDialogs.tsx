@@ -1,5 +1,5 @@
 import { type FormEvent, type ReactNode, useId, useState } from 'react'
-import { CustomerAuthError, type CustomerSession, customerRequest, isValidPhone } from '../auth/customerApi'
+import { CustomerAuthError, type CustomerSession, type ShippingAddress, customerRequest, isValidPhone } from '../auth/customerApi'
 import { type DemoProfile, useCustomerSession } from '../auth/session'
 import { useAuthAction } from '../auth/useAuthAction'
 import type { SampleOrder } from '../data/sampleOrders'
@@ -10,13 +10,12 @@ export type ProfileAccount =
   | { kind: 'customer'; session: CustomerSession }
   | { kind: 'demo'; profile: DemoProfile }
 
-export type ProfilePanel = 'edit' | 'shipping' | 'payment' | 'logout' | SampleOrder
+export type ProfilePanel = 'edit' | 'shipping' | 'logout' | SampleOrder
 
 const panelTitles = {
-  edit: 'Edit Profile',
-  shipping: 'Shipping Address',
-  payment: 'Payment Methods',
-  logout: 'Log Out',
+  edit: 'မိမိအကောင့် အသေးစိတ်',
+  shipping: 'နေရပ် လိပ်စာ',
+  logout: 'အကောင့်မှထွက်မယ်',
 }
 
 function text(values: FormData, field: string) {
@@ -33,10 +32,12 @@ function Frame({ title, onClose, children }: { title: string; onClose: () => voi
   )
 }
 
-function ProfileEditForm({ panel, account, onClose }: {
+export function ProfileEditForm({ panel, account, onClose, standalone = false, addressSelection }: {
   panel: 'edit' | 'shipping' | 'logout'
   account: ProfileAccount
   onClose: () => void
+  standalone?: boolean
+  addressSelection?: ShippingAddress | null
 }) {
   const { establish, clear, refresh, updateDemoProfile } = useCustomerSession()
   const { pending, error, setError, run } = useAuthAction()
@@ -44,7 +45,7 @@ function ProfileEditForm({ panel, account, onClose }: {
   const addressInputId = useId()
   const customer = account.kind === 'customer' ? account.session : null
   const demo = account.kind === 'demo' ? account.profile : null
-  const shipping = customer?.addresses?.[0]
+  const shipping = addressSelection === undefined ? customer?.addresses?.[0] : addressSelection
 
   function recover(error: unknown) {
     if (error instanceof CustomerAuthError) {
@@ -78,7 +79,7 @@ function ProfileEditForm({ panel, account, onClose }: {
       const name = text(values, 'name')
       const email = text(values, 'email')
       if (!name || (demo && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))) {
-        setError(demo ? 'Enter your name and a valid email address.' : 'Enter your full name.')
+        setError(demo ? 'နာမည်နဲ့ မှန်ကန်သော အီးမေးလ် ထည့်ပါ' : 'နာမည် ထည့်ပါ')
         return
       }
       if (demo) {
@@ -98,7 +99,7 @@ function ProfileEditForm({ panel, account, onClose }: {
     if (demo) {
       const phone = text(values, 'phone')
       if (!address || !isValidPhone(phone)) {
-        setError('Enter a delivery address and a valid phone number with 7–15 digits.')
+        setError('လိပ်စာနဲ့ ဂဏန်း ၇ လုံးမှ ၁၅ လုံးအတွင်း ဖုန်းနံပါတ် ထည့်ပါ')
         return
       }
       updateDemoProfile({ address, phone })
@@ -109,7 +110,7 @@ function ProfileEditForm({ panel, account, onClose }: {
     const township = text(values, 'township')
     const city = text(values, 'city')
     if (!address || !township || !city) {
-      setError('Enter a delivery address, township and city.')
+      setError('လိပ်စာ၊ မြို့နယ်နဲ့ မြို့ ထည့်ပါ')
       return
     }
 
@@ -121,7 +122,7 @@ function ProfileEditForm({ panel, account, onClose }: {
           township,
           city,
           note: text(values, 'note'),
-          ...(shipping ? { addressId: shipping.id } : {}),
+          ...(shipping ? { addressId: shipping.id } : addressSelection === null ? { create: 'true' } : {}),
         },
       }),
       ({ session }) => { establish(session); onClose() },
@@ -129,18 +130,16 @@ function ProfileEditForm({ panel, account, onClose }: {
     )
   }
 
-  return (
-    <Frame title={panel === 'logout' && demo ? 'Exit Demo Profile' : panelTitles[panel]}
-      onClose={() => { if (!pending) onClose() }}>
+  const form = (
       <form className="account-form profile-dialog__form" onSubmit={onSubmit} aria-busy={pending}>
         <fieldset disabled={pending}>
           {panel === 'edit' && (
             <>
-              <label>Full name<input name="name" autoComplete="name" defaultValue={customer?.user.name ?? demo?.name} required /></label>
+              <label>နာမည်<input name="name" autoComplete="name" defaultValue={customer?.user.name ?? demo?.name} required /></label>
               {demo ? (
-                <label>Email<input name="email" type="email" autoComplete="email" defaultValue={demo.email} required /></label>
+                <label>အီးမေးလ်<input name="email" type="email" autoComplete="email" defaultValue={demo.email} required /></label>
               ) : (
-                <label>Verified phone number<input type="tel" value={customer?.user.phoneNumber ?? ''} readOnly /></label>
+                <label>အတည်ပြုပြီး ဖုန်းနံပါတ်<input type="tel" value={customer?.user.phoneNumber ?? ''} readOnly /></label>
               )}
             </>
           )}
@@ -148,46 +147,54 @@ function ProfileEditForm({ panel, account, onClose }: {
             <>
               {customer ? (
                 <>
-                  <label>Address label<input name="note" defaultValue={shipping?.note ?? 'Home'} /></label>
-                  <label>Verified phone number<input type="tel" value={customer.user.phoneNumber} readOnly /></label>
+                  <label>လိပ်စာ အမည်<input name="note" defaultValue={shipping?.note ?? 'Home'} /></label>
+                  <label>အတည်ပြုပြီး ဖုန်းနံပါတ်<input type="tel" value={customer.user.phoneNumber} readOnly /></label>
                 </>
               ) : (
-                <label>Phone number<input name="phone" type="tel" autoComplete="tel" defaultValue={demo?.phone} required /></label>
+                <label>ဖုန်းနံပါတ်<input name="phone" type="tel" autoComplete="tel" defaultValue={demo?.phone} required /></label>
               )}
               <div className="profile-dialog__field">
-                <label htmlFor={addressInputId}>Delivery address</label>
+                <label htmlFor={addressInputId}>ပို့ဆောင်ရမည့် လိပ်စာ</label>
                 <textarea id={addressInputId} name="address" rows={3} autoComplete="street-address"
                   defaultValue={shipping?.address ?? demo?.address} required />
               </div>
               {customer && (
                 <>
-                  <label>Township<input name="township" autoComplete="address-level3" defaultValue={shipping?.township} required /></label>
-                  <label>City<input name="city" autoComplete="address-level2" defaultValue={shipping?.city} required /></label>
+                  <label>မြို့နယ်<input name="township" autoComplete="address-level3" defaultValue={shipping?.township} required /></label>
+                  <label>မြို့<input name="city" autoComplete="address-level2" defaultValue={shipping?.city} required /></label>
                 </>
               )}
-              <p className="profile-dialog__hint">Saved delivery details prefill your demo checkout.</p>
+              <p className="profile-dialog__hint">သိမ်းထားတဲ့ လိပ်စာကို စမ်းသပ် Checkout မှာ အလိုအလျောက် ဖြည့်ပေးမယ်။</p>
             </>
           )}
           {panel === 'logout' && (
             <p className="profile-dialog__hint">
-              {demo ? 'Exit the demo profile?' : 'Log out of your account?'} Your Cart and Favorites stay available as a guest.
+              {demo ? 'စမ်းသပ်အကောင့်မှ ထွက်မလား။' : 'အကောင့်မှ ထွက်မလား။'} စျေးခြင်းနဲ့ သိမ်းထားတဲ့ ပစ္စည်းတွေကို ဆက်သုံးနိုင်ပါတယ်။
             </p>
           )}
           <div className="profile-dialog__actions">
             {addressChanged ? (
               <button className="account-primary" type="button" onClick={() => { onClose(); refresh() }}>
-                Reload shipping details
+                လိပ်စာ ပြန်ဖတ်မယ်
               </button>
             ) : (
               <button className="account-primary" type="submit">
-                {pending ? 'Working…' : panel === 'logout' ? (demo ? 'Exit demo profile' : 'Confirm log out') : 'Save changes'}
+                {pending ? 'လုပ်ဆောင်နေပါတယ်…' : panel === 'logout' ? (demo ? 'စမ်းသပ်အကောင့်မှ ထွက်မယ်' : 'ထွက်မယ်') : 'သိမ်းမယ်'}
               </button>
             )}
-            <button className="account-secondary" type="button" onClick={onClose}>Cancel</button>
+            <button className="account-secondary" type="button" onClick={onClose}>မလုပ်တော့ပါ</button>
           </div>
         </fieldset>
         {error && <p className="account-error" role="alert">{error}</p>}
       </form>
+  )
+
+  if (standalone) return form
+
+  return (
+    <Frame title={panel === 'logout' && demo ? 'စမ်းသပ်အကောင့်မှ ထွက်မယ်' : panelTitles[panel]}
+      onClose={() => { if (!pending) onClose() }}>
+      {form}
     </Frame>
   )
 }
@@ -202,21 +209,15 @@ export default function ProfileDialog({ panel, account, onClose }: {
   }
 
   return (
-    <Frame title={panel === 'payment' ? panelTitles.payment : 'Sample order details'} onClose={onClose}>
-      {panel === 'payment' ? (
-        <p className="profile-dialog__hint">Payment setup is part of live checkout. The current checkout is for testing.</p>
-      ) : (
-        <>
-          <p className="profile-dialog__hint">Sample order #{panel.id} · {panel.date}</p>
-          <p className="profile-order__status">{panel.status}</p>
-          <ul className="profile-order__items">
-            {panel.items.map(({ name, quantity }) => <li key={name}>{quantity} × {name}</li>)}
-          </ul>
-          <p className="profile-order__total">Total <strong>{formatCurrency(panel.total)}</strong></p>
-        </>
-      )}
+    <Frame title="နမူနာ အမှာစာ အသေးစိတ်" onClose={onClose}>
+      <p className="profile-dialog__hint">နမူနာ အမှာစာ #{panel.id} · {panel.date}</p>
+      <p className="profile-order__status">{panel.status === 'Delivered' ? 'ပို့ဆောင်ပြီး' : 'ပို့ဆောင်နေဆဲ'}</p>
+      <ul className="profile-order__items">
+        {panel.items.map(({ name, quantity }) => <li key={name}>{quantity} × {name}</li>)}
+      </ul>
+      <p className="profile-order__total">စုစုပေါင်း <strong>{formatCurrency(panel.total)}</strong></p>
       <div className="profile-dialog__actions">
-        <button className="account-secondary" type="button" onClick={onClose}>Close</button>
+        <button className="account-secondary" type="button" onClick={onClose}>ပိတ်မယ်</button>
       </div>
     </Frame>
   )

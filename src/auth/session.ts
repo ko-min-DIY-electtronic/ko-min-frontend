@@ -28,3 +28,9 @@ export function useCustomerSession() {
 
   return context
 }
+
+export function useProfileAccount() {
+  const { session, demoProfile } = useCustomerSession()
+  if (session) return { kind: 'customer' as const, session }
+  return demoProfile ? { kind: 'demo' as const, profile: demoProfile } : null
+}

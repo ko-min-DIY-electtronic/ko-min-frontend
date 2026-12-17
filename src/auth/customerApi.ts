@@ -46,17 +46,17 @@ export async function customerRequest<T>(
 export function authMessage(error: unknown) {
   const code = error instanceof CustomerAuthError ? error.code : 'unavailable'
   switch (code) {
-    case 'invalid-credentials': return 'The phone number or password is incorrect.'
-    case 'inactive-customer': return 'This account cannot sign in. Verify your phone number or contact support.'
-    case 'expired-code': return 'The code session has expired. Request a new code or start again.'
-    case 'invalid-code': return 'The SMS code is incorrect. Check it and try again.'
-    case 'active-code': return 'A code is already active. Enter it or request another.'
-    case 'rate-limited': return 'Too many requests. Wait a moment and try again.'
-    case 'session-required': return 'Your session expired. Log in again.'
-    case 'address-unavailable': return 'This saved address changed. Check your profile and try again.'
-    case 'invalid-input': return 'Check the information you entered and try again.'
-    case 'secure-origin-required': return 'Open the store over HTTPS or on localhost to use your account.'
-    default: return 'We could not complete the request. Please try again.'
+    case 'invalid-credentials': return 'ဖုန်းနံပါတ် သို့မဟုတ် စကားဝှက် မှားနေပါတယ်။'
+    case 'inactive-customer': return 'ဤအကောင့်ဖြင့် ဝင်ရောက်မရပါ။ ဖုန်းနံပါတ် အတည်ပြုပါ သို့မဟုတ် ဝန်ဆောင်မှုသို့ ဆက်သွယ်ပါ။'
+    case 'expired-code': return 'ကုဒ်သက်တမ်း ကုန်ဆုံးသွားပါပြီ။ ကုဒ်အသစ် တောင်းဆိုပါ သို့မဟုတ် ပြန်စပါ။'
+    case 'invalid-code': return 'SMS ကုဒ် မှားနေပါတယ်။ ပြန်စစ်ပြီး ထပ်ကြိုးစားပါ။'
+    case 'active-code': return 'ကုဒ်တစ်ခု ပို့ပြီးသား ရှိနေပါတယ်။ ထည့်သွင်းပါ သို့မဟုတ် နောက်တစ်ခု တောင်းဆိုပါ။'
+    case 'rate-limited': return 'တောင်းဆိုမှု များနေပါတယ်။ ခဏစောင့်ပြီး ထပ်ကြိုးစားပါ။'
+    case 'session-required': return 'အကောင့်သက်တမ်း ကုန်ဆုံးသွားပါပြီ။ ပြန်လည်ဝင်ရောက်ပါ။'
+    case 'address-unavailable': return 'သိမ်းထားသော လိပ်စာ ပြောင်းလဲသွားပါတယ်။ ပရိုဖိုင်တွင် စစ်ဆေးပြီး ထပ်ကြိုးစားပါ။'
+    case 'invalid-input': return 'ထည့်သွင်းထားသော အချက်အလက်များကို ပြန်စစ်ပြီး ထပ်ကြိုးစားပါ။'
+    case 'secure-origin-required': return 'အကောင့်အသုံးပြုရန် HTTPS သို့မဟုတ် localhost ဖြင့် ဖွင့်ပါ။'
+    default: return 'တောင်းဆိုမှု မအောင်မြင်ပါ။ ထပ်မံကြိုးစားပါ။'
   }
 }
 

@@ -3,11 +3,11 @@ import { cartItemCount } from '../store/shoppingItems'
 import { useShopping } from '../store/shoppingStore'
 
 const tabs = [
-  { to: '/', label: 'Home', icon: 'home' },
-  { to: '/collection', label: 'Category', icon: 'category' },
-  { to: '/search', label: 'Search', icon: 'search' },
-  { to: '/cart', label: 'Cart', icon: 'cart' },
-  { to: '/profile', label: 'Profile', icon: 'profile' },
+  { to: '/', label: 'ပင်မ', icon: 'home' },
+  { to: '/collection', label: 'အမျိုးအစားများ', icon: 'category' },
+  { to: '/search', label: 'ရှာမည်', icon: 'search' },
+  { to: '/cart', label: 'စျေးခြင်း', icon: 'cart' },
+  { to: '/profile', label: 'မိမိအကောင့်', icon: 'profile' },
 ] as const
 
 const icons = {
@@ -33,8 +33,8 @@ const icons = {
   ),
   cart: (
     <>
-      <path d="M5 8h14l1 12H4L5 8Z" />
-      <path d="M9 10V7a3 3 0 0 1 6 0v3" />
+      <path d="M3 10h18l-2 10H5L3 10Zm4 0 5-7 5 7" />
+      <circle cx="12" cy="15" r="1.5" />
     </>
   ),
   profile: (
@@ -51,10 +51,9 @@ export default function StoreNavigation() {
   const cartCount = cartItemCount(cart)
 
   return (
-    <nav className="store-nav" aria-label="Main navigation">
+    <nav className="store-nav" aria-label="အဓိက လမ်းညွှန်">
       {tabs.map(({ to, label, icon }) => {
         const showCount = icon === 'cart' && cartCount > 0
-        const itemLabel = cartCount === 1 ? 'item' : 'items'
 
         return (
           <NavLink
@@ -62,7 +61,7 @@ export default function StoreNavigation() {
             to={to}
             end={icon !== 'category'}
             className="store-nav__link"
-            aria-label={showCount ? 'Cart, ' + cartCount + ' ' + itemLabel : label}
+            aria-label={showCount ? label + '၊ ပစ္စည်း ' + cartCount + ' ခု' : label}
           >
             <span className="store-nav__icon">
               <svg

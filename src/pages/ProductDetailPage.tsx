@@ -1,47 +1,124 @@
 import { useEffect, useId, useState } from 'react'
-import { Link, useNavigate, useParams } from 'react-router'
-import shoppingBag from '../assets/shopping-bag.png'
+import { useLocation, useNavigate, useParams } from 'react-router'
 import FavoriteToggle from '../components/FavoriteToggle'
 import ModalDialog from '../components/ModalDialog'
 import { storeName } from '../components/PageHeading'
 import ProductImageGallery from '../components/ProductImageGallery'
-import { type ProductDetail, loadProductDetail } from '../data/products'
-import { addToCart } from '../store/shoppingStore'
-import { formatCurrency } from '../utils/currency'
+import { type ProductDetail, getProductRetailPrice, loadProductDetail } from '../data/products'
+import { shoppingItem } from '../store/shoppingItems'
+import { dispatchShopping, useShopping } from '../store/shoppingStore'
+import { formatCatalogCurrency as money } from '../utils/currency'
 import './ProductDetailPage.css'
 
 type DetailState =
   | { status: 'loading' | 'error' | 'missing' }
   | { status: 'ready'; product: ProductDetail }
 
-function CloseIcon() {
+const detailTitle = 'ပစ္စည်း အသေးစိတ်'
+
+function Purchase({ product, onContinue }: { product: ProductDetail; onContinue: () => void }) {
+  const { cart } = useShopping()
+  const [selected, setSelected] = useState<number>()
+  const [confirmed, setConfirmed] = useState(false)
+  const navigate = useNavigate()
+  const titleId = useId()
+  const stored = cart.find(({ id }) => id === product.id)?.quantity ?? 0
+  const limit = product.stockQuantity ?? 0
+  const quantity = Math.min(selected ?? stored, limit)
+  const retail = getProductRetailPrice(product)
+
   return (
-    <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round">
-      <path d="m6 6 12 12M18 6 6 18" />
-    </svg>
+    <>
+      <div className="product-detail__body">
+        <ProductImageGallery images={product.images} name={product.name} />
+        <div className="product-detail__info">
+          <h1 className="product-detail__name">{product.name}</h1>
+          {product.description && <p className="product-detail__description">{product.description}</p>}
+          <dl className="product-detail__facts">
+            <div><dt>အမျိုးအစား</dt><dd>{product.category}</dd></div>
+            <div>
+              <dt>သိုလှောင်မှု</dt>
+              <dd>{product.stockQuantity === null ? 'လက်ကျန် မသိရသေးပါ' : limit > 0 ? 'ပစ္စည်းရှိ' : 'ပစ္စည်းကုန်နေသည်'}</dd>
+            </div>
+            {product.unitWeight !== null && (
+              <div><dt>အလေးချိန်</dt><dd>{[product.weightUnit, product.unitWeight].filter((value) => value !== '').join(' ')}</dd></div>
+            )}
+            <div>
+              <dt>ဈေးနှုန်း</dt>
+              <dd>{retail < product.price && <del>{money(product.price)}</del>} {money(retail)}</dd>
+            </div>
+          </dl>
+          {product.wholesaleTiers.length > 0 && (
+            <>
+              <h2 className="product-detail__specs-title">လက်ကားဈေးနှုန်းများ</h2>
+              <dl className="product-detail__facts">
+                {product.wholesaleTiers.map(({ quantity, price }, index) => (
+                  <div key={index}><dt>{quantity} ခု အထက်ဈေး</dt><dd>{money(price)}</dd></div>
+                ))}
+              </dl>
+            </>
+          )}
+          {product.specs.length > 0 && (
+            <>
+              <h2 className="product-detail__specs-title">ပစ္စည်း အချက်အလက်များ</h2>
+              <ul className="product-detail__specs">
+                {product.specs.map((spec, index) => <li key={spec + index}>{spec}</li>)}
+              </ul>
+            </>
+          )}
+          {(product.rating !== null || product.reviews !== null) && (
+            <p className="product-detail__reviews">
+              {product.rating !== null && <span>★ {product.rating} / 5</span>}
+              {product.reviews !== null && <span>မှတ်ချက် {product.reviews} ခု</span>}
+            </p>
+          )}
+        </div>
+      </div>
+      <footer className="product-detail__footer">
+        <div className="product-detail__quantity" role="group" aria-label="ပစ္စည်း အရေအတွက်">
+          <button type="button" aria-label="အရေအတွက် လျှော့မယ်" disabled={quantity === 0}
+            onClick={() => setSelected(quantity - 1)}>−</button>
+          <output aria-live="polite">{quantity} ခု</output>
+          <button type="button" aria-label="အရေအတွက် တိုးမယ်" disabled={quantity >= limit}
+            onClick={() => setSelected(quantity + 1)}>+</button>
+        </div>
+        <button className="product-detail__add" type="button" disabled={quantity === 0}
+          onClick={() => {
+            dispatchShopping({ type: 'set-cart-item', item: {
+              ...shoppingItem(product), price: retail, quantity, stockLimit: limit, wholesaleTiers: product.wholesaleTiers,
+            } })
+            setConfirmed(true)
+          }}>ပစ္စည်း ဝယ်မယ်</button>
+      </footer>
+      {confirmed && (
+        <ModalDialog className="product-detail__confirmation" titleId={titleId} onClose={() => setConfirmed(false)}>
+          <h2 id={titleId}>စျေးခြင်းထဲ ထည့်ပြီးပါပြီ</h2>
+          <div className="product-detail__confirmation-actions">
+            <button className="store-button" type="button" onClick={onContinue}>ပစ္စည်း ဆက်ဝယ်မယ်</button>
+            <button className="store-button" type="button" onClick={() => { void navigate('/cart') }}>စျေးခြင်းထဲ သွားမယ်</button>
+          </div>
+        </ModalDialog>
+      )}
+    </>
   )
 }
 
-function ProductDetails({ code, overlay }: { code: string; overlay: boolean }) {
+function ProductDetails({ code }: { code: string }) {
   const [state, setState] = useState<DetailState>({ status: 'loading' })
   const [attempt, setAttempt] = useState(0)
-  const titleId = useId()
   const navigate = useNavigate()
+  const { state: navigationState } = useLocation()
   const product = state.status === 'ready' ? state.product : null
-  const title = product?.name ?? 'Product Details'
+  const title = product?.name ?? detailTitle
 
   useEffect(() => {
     let active = true
     const controller = new AbortController()
     const timer = window.setTimeout(() => controller.abort(), 10000)
-
     loadProductDetail(code, controller.signal).then(
-      (result) => {
-        if (active) setState(result ? { status: 'ready', product: result } : { status: 'missing' })
-      },
+      (result) => { if (active) setState(result ? { status: 'ready', product: result } : { status: 'missing' }) },
       () => { if (active) setState({ status: 'error' }) },
     ).finally(() => window.clearTimeout(timer))
-
     return () => {
       active = false
       window.clearTimeout(timer)
@@ -49,111 +126,44 @@ function ProductDetails({ code, overlay }: { code: string; overlay: boolean }) {
     }
   }, [code, attempt])
 
-  useEffect(() => {
-    const previousTitle = document.title
-    document.title = title + ' | ' + storeName
-    return () => {
-      if (overlay) document.title = previousTitle
-    }
-  }, [title, overlay])
+  useEffect(() => { document.title = title + ' | ' + storeName }, [title])
 
-  function close() {
-    void navigate(-1)
+  function back() {
+    if (navigationState?.fromProductList === true) void navigate(-1)
+    else void navigate('/', { replace: true })
   }
 
-  const Heading = overlay ? 'h2' : 'h1'
-  const SpecsHeading = overlay ? 'h3' : 'h2'
-  const HeaderTitle = product ? 'p' : Heading
-  const frame = (
+  return (
     <section className="product-detail">
       <header className="product-detail__header">
-        {overlay ? (
-          <button className="product-detail__icon-button" type="button" aria-label="Close product details" onClick={close}>
-            <CloseIcon />
-          </button>
-        ) : (
-          <Link className="product-detail__icon-button" to="/" aria-label="Back to Home">
-            <CloseIcon />
-          </Link>
-        )}
-        <HeaderTitle id={titleId} className="product-detail__header-title">Product Details</HeaderTitle>
-        {product && (
-          <FavoriteToggle className="product-detail__icon-button product-detail__favorite" product={product} />
-        )}
+        <button className="product-detail__icon-button" type="button" aria-label="နောက်သို့ ပြန်မယ်" onClick={back}>
+          <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75">
+            <path d="M20 12H4m7-7-7 7 7 7" />
+          </svg>
+        </button>
+        <p className="product-detail__header-title">{detailTitle}</p>
+        {product && <FavoriteToggle className="product-detail__icon-button product-detail__favorite" product={product} />}
       </header>
-
-      {product ? (
-        <>
-          <div className="product-detail__body">
-            <ProductImageGallery images={product.images} name={product.name} />
-            <div className="product-detail__info">
-              <Heading className="product-detail__name">{product.name}</Heading>
-              {(product.rating !== null || product.reviews !== null) && (
-                <div className="product-detail__reviews">
-                  {product.rating !== null && (
-                    <span className="product-detail__stars" role="img" aria-label={'Rated ' + product.rating + ' out of 5'}>
-                      {'★'.repeat(Math.floor(product.rating)) + '☆'.repeat(5 - Math.floor(product.rating))}
-                    </span>
-                  )}
-                  {product.reviews !== null && <span>({product.reviews} reviews)</span>}
-                </div>
-              )}
-              <p className="product-detail__price">{formatCurrency(product.price)}</p>
-              {product.description && <p className="product-detail__description">{product.description}</p>}
-              {product.specs.length > 0 && (
-                <>
-                  <SpecsHeading className="product-detail__specs-title">Specifications</SpecsHeading>
-                  <ul className="product-detail__specs">
-                    {product.specs.map((spec, index) => (
-                      <li key={spec + index}><span aria-hidden="true">✓</span>{spec}</li>
-                    ))}
-                  </ul>
-                </>
-              )}
-            </div>
-          </div>
-          <footer className="product-detail__footer">
-            <button
-              className="product-detail__add"
-              type="button"
-              onClick={() => {
-                addToCart(product)
-                void navigate('/cart', { replace: overlay })
-              }}
-            >
-              <img src={shoppingBag} alt="" width="22" height="22" />
-              Add to Cart
-            </button>
-          </footer>
-        </>
-      ) : (
+      {product ? <Purchase product={product} onContinue={back} /> : (
         <div className="product-detail__message">
-          {state.status === 'loading' && <p role="status">Loading product…</p>}
-          {state.status === 'missing' && <p role="status">Product not found</p>}
+          {state.status === 'loading' && <p role="status">ပစ္စည်း အချက်အလက် ရယူနေပါတယ်…</p>}
+          {state.status === 'missing' && <p>ပစ္စည်း မတွေ့ပါ</p>}
           {state.status === 'error' && (
             <>
-              <p role="alert">The product could not be loaded.</p>
-              <button
-                className="store-button"
-                type="button"
-                onClick={() => {
-                  setState({ status: 'loading' })
-                  setAttempt((previous) => previous + 1)
-                }}
-              >
-                Try again
-              </button>
+              <p role="alert">ပစ္စည်း အချက်အလက် ရယူလို့ မရသေးပါ</p>
+              <button className="store-button" type="button" onClick={() => {
+                setState({ status: 'loading' })
+                setAttempt((previous) => previous + 1)
+              }}>ပြန်စမ်းမယ်</button>
             </>
           )}
         </div>
       )}
     </section>
   )
-
-  return overlay ? <ModalDialog className="product-dialog" titleId={titleId} onClose={close}>{frame}</ModalDialog> : frame
 }
 
-export default function ProductDetailPage({ overlay = false }: { overlay?: boolean }) {
-  const { productCode } = useParams<'productCode'>()
-  return <ProductDetails key={productCode} code={productCode ?? ''} overlay={overlay} />
+export default function ProductDetailPage() {
+  const { productCode = '' } = useParams<'productCode'>()
+  return <ProductDetails key={productCode} code={productCode} />
 }

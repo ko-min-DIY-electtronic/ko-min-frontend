@@ -34,8 +34,8 @@
   padding-inline: 0.875rem;
   border: 1px solid #535353;
   border-radius: 0.625rem;
-  background: #232323;
-  color: #fff;
+  background: var(--store-background);
+  color: var(--store-text);
   font: inherit;
   font-size: 1rem;
 }
@@ -49,8 +49,8 @@
   padding: 0.625rem 1rem;
   border: 1px solid transparent;
   border-radius: 0.75rem;
-  background: #fff;
-  color: #111;
+  background: var(--store-primary);
+  color: #fff;
   font: inherit;
   font-weight: 700;
   text-align: center;
@@ -61,15 +61,15 @@
 .account-secondary {
   border-color: #707070;
   background: transparent;
-  color: #fff;
+  color: var(--store-text);
 }
 
 .account-primary:hover {
-  background: #eaeaea;
+  background: var(--store-primary-hover);
 }
 
 .account-secondary:hover {
-  background: #303030;
+  background: #e7eeea;
 }
 
 .account-primary:disabled,
@@ -95,10 +95,10 @@
 }
 
 .account-panel .account-error {
-  color: #ffadaf;
+  color: var(--store-danger);
 }
 
 .account-panel .account-feedback {
-  color: #d9f2e0;
+  color: var(--store-success);
 }
 

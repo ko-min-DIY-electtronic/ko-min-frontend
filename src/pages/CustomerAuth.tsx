@@ -14,9 +14,9 @@ type Flow = { challenge: Challenge | null; setChallenge: (challenge: Challenge |
 const resendDelay = 30_000
 const phonePattern = /^\+?\d{7,15}$/
 const credentials = {
-  login: { title: 'Log In', submit: 'Log In' },
-  signup: { title: 'Sign Up', submit: 'Send verification code' },
-  forgot: { title: 'Forgot Password', submit: 'Send reset code' },
+  login: { title: 'အကောင့်ဝင်မယ်', submit: 'အကောင့်ဝင်မယ်' },
+  signup: { title: 'အကောင့်ဖွင့်မယ်', submit: 'အတည်ပြုကုဒ် ပို့မယ်' },
+  forgot: { title: 'စကားဝှက် မေ့နေပါသလား', submit: 'ပြန်လည်သတ်မှတ်ရန် ကုဒ်ပို့မယ်' },
 } as const
 
 function AuthPanel({ title, children }: { title: string; children: ReactNode }) {
@@ -32,7 +32,7 @@ export function CustomerAuthLayout() {
   const { checking, session } = useCustomerSession()
   const [challenge, setChallenge] = useState<Challenge | null>(null)
 
-  if (checking) return <AuthPanel title="Account"><p role="status">Checking session…</p></AuthPanel>
+  if (checking) return <AuthPanel title="မိမိအကောင့်"><p role="status">အကောင့် စစ်ဆေးနေပါတယ်…</p></AuthPanel>
   if (session) return <Navigate to="/profile" replace />
 
   return <Outlet context={{ challenge, setChallenge } satisfies Flow} />
@@ -57,7 +57,7 @@ export function CustomerCredentialsPage({ mode }: { mode: CredentialsMode }) {
     const values = new FormData(event.currentTarget)
     const phoneNumber = normalizePhone(formText(values, 'phoneNumber'))
     if (!phonePattern.test(phoneNumber)) {
-      setError('Enter a valid phone number with 7–15 digits.')
+      setError('ဂဏန်း ၇ လုံးမှ ၁၅ လုံးအတွင်း မှန်ကန်သော ဖုန်းနံပါတ် ထည့်ပါ။')
       return
     }
 
@@ -76,11 +76,11 @@ export function CustomerCredentialsPage({ mode }: { mode: CredentialsMode }) {
     const kind = mode === 'signup' ? 'signup' : 'reset'
     const userName = formText(values, 'userName').trim()
     if (kind === 'signup' && !userName) {
-      setError('Enter your name.')
+      setError('နာမည် ထည့်ပါ။')
       return
     }
     if (kind === 'signup' && password !== formText(values, 'confirmation')) {
-      setError('The passwords do not match.')
+      setError('စကားဝှက် နှစ်ခု မတူညီပါ။')
       return
     }
 
@@ -91,7 +91,7 @@ export function CustomerCredentialsPage({ mode }: { mode: CredentialsMode }) {
         kind,
         phoneNumber: number,
         resendAt: alreadyActive ? 0 : Date.now() + resendDelay,
-        note: alreadyActive ? 'A code is already active. Enter it or request another.' : '',
+        note: alreadyActive ? 'ကုဒ်တစ်ခု ပို့ပြီးသား ရှိနေပါတယ်။ ထည့်သွင်းပါ သို့မဟုတ် နောက်တစ်ခု တောင်းဆိုပါ။' : '',
       })
       void navigate(kind === 'signup' ? '/verify-otp' : '/reset-password', { replace: true })
     }
@@ -109,23 +109,23 @@ export function CustomerCredentialsPage({ mode }: { mode: CredentialsMode }) {
 
   return (
     <AuthPanel title={title}>
-      {resetDone && <p className="account-feedback" role="status">Password updated. Log in with your new password.</p>}
-      {mode === 'forgot' && <p>Enter your phone number to request an SMS reset code.</p>}
+      {resetDone && <p className="account-feedback" role="status">စကားဝှက် ပြောင်းလဲပြီးပါပြီ။ စကားဝှက်အသစ်ဖြင့် အကောင့်ဝင်ပါ။</p>}
+      {mode === 'forgot' && <p>SMS ကုဒ် ရယူရန် သင့်ဖုန်းနံပါတ်ကို ထည့်ပါ။</p>}
       <form className="account-form" onSubmit={onSubmit} aria-busy={pending}>
         <fieldset disabled={pending}>
           {mode === 'signup' && (
             <label>
-              Full name
+              နာမည်
               <input name="userName" autoComplete="name" required />
             </label>
           )}
           <label>
-            Phone number
+            ဖုန်းနံပါတ်
             <input name="phoneNumber" type="tel" autoComplete={mode === 'login' ? 'username' : 'tel'} required />
           </label>
           {mode !== 'forgot' && (
             <label>
-              Password
+              စကားဝှက်
               <input
                 name="password"
                 type="password"
@@ -137,24 +137,24 @@ export function CustomerCredentialsPage({ mode }: { mode: CredentialsMode }) {
           )}
           {mode === 'signup' && (
             <label>
-              Confirm password
+              စကားဝှက် ထပ်ရိုက်ပါ
               <input name="confirmation" type="password" autoComplete="new-password" minLength={6} required />
             </label>
           )}
-          <button className="account-primary" type="submit">{pending ? 'Working…' : submit}</button>
+          <button className="account-primary" type="submit">{pending ? 'လုပ်ဆောင်နေပါတယ်…' : submit}</button>
         </fieldset>
         {error && <p className="account-error" role="alert">{error}</p>}
       </form>
       <div className="account-links">
-        {mode !== 'login' && <Link to="/login">Back to Log In</Link>}
+        {mode !== 'login' && <Link to="/login">အကောင့်ဝင်ရန် ပြန်မယ်</Link>}
         {mode === 'login' && (
           <>
-            <Link to="/forgot-password">Forgot password?</Link>
-            <Link to="/signup">Create an account</Link>
+            <Link to="/forgot-password">စကားဝှက် မေ့နေပါသလား</Link>
+            <Link to="/signup">အကောင့်အသစ် ဖွင့်မယ်</Link>
           </>
         )}
         {mode !== 'login' && (
-          <Link to={mode === 'signup' ? '/verify-otp' : '/reset-password'}>Already have a code?</Link>
+          <Link to={mode === 'signup' ? '/verify-otp' : '/reset-password'}>ကုဒ် ရရှိပြီးသားလား</Link>
         )}
       </div>
     </AuthPanel>
@@ -188,7 +188,7 @@ export function CustomerOtpPage({ kind }: { kind: ChallengeKind }) {
     const phoneNumber = normalizePhone(formText(values, 'phoneNumber'))
     const otpCode = normalizeOtp(formText(values, 'otpCode'))
     if (!phonePattern.test(phoneNumber) || !/^\d+$/.test(otpCode)) {
-      setError('Enter a valid phone number and the numeric SMS code.')
+      setError('မှန်ကန်သော ဖုန်းနံပါတ်နှင့် SMS ဂဏန်းကုဒ်ကို ထည့်ပါ။')
       return
     }
 
@@ -205,7 +205,7 @@ export function CustomerOtpPage({ kind }: { kind: ChallengeKind }) {
 
     const newPassword = formText(values, 'newPassword')
     if (newPassword !== formText(values, 'confirmation')) {
-      setError('The passwords do not match.')
+      setError('စကားဝှက် နှစ်ခု မတူညီပါ။')
       return
     }
 
@@ -223,7 +223,7 @@ export function CustomerOtpPage({ kind }: { kind: ChallengeKind }) {
 
     const phoneNumber = normalizePhone(formText(new FormData(form.current), 'phoneNumber'))
     if (!phonePattern.test(phoneNumber)) {
-      setError('Enter the phone number that requested the SMS code.')
+      setError('SMS ကုဒ် တောင်းဆိုခဲ့သော ဖုန်းနံပါတ်ကို ထည့်ပါ။')
       return
     }
 
@@ -233,7 +233,7 @@ export function CustomerOtpPage({ kind }: { kind: ChallengeKind }) {
         const sentAt = Date.now()
         setClock(sentAt)
         setChallenge({ kind, phoneNumber, resendAt: sentAt + resendDelay, note: '' })
-        setNotice('A new SMS code was requested.')
+        setNotice('SMS ကုဒ်အသစ် ပို့ပြီးပါပြီ။')
         const code = codeInput.current
         if (code) {
           code.value = ''
@@ -244,43 +244,43 @@ export function CustomerOtpPage({ kind }: { kind: ChallengeKind }) {
   }
 
   return (
-    <AuthPanel title={reset ? 'Reset Password' : 'Verify Phone Number'}>
-      <p>{current ? 'Enter the code sent by SMS.' : 'Enter your phone number and the code you received by SMS.'}</p>
+    <AuthPanel title={reset ? 'စကားဝှက် အသစ်သတ်မှတ်မယ်' : 'ဖုန်းနံပါတ် အတည်ပြုမယ်'}>
+      <p>{current ? 'SMS ဖြင့် ပေးပို့ထားသော ကုဒ်ကို ထည့်ပါ။' : 'သင့်ဖုန်းနံပါတ်နှင့် SMS ဖြင့် ရရှိသော ကုဒ်ကို ထည့်ပါ။'}</p>
       <form ref={form} className="account-form" onSubmit={onSubmit} aria-busy={pending}>
         <fieldset disabled={pending}>
           <label>
-            Phone number
+            ဖုန်းနံပါတ်
             <input name="phoneNumber" type="tel" autoComplete="tel" defaultValue={current?.phoneNumber} required />
           </label>
           <label>
-            SMS code
+            SMS ကုဒ်
             <input ref={codeInput} name="otpCode" type="text" inputMode="numeric" autoComplete="one-time-code" required />
           </label>
           {reset && (
             <>
               <label>
-                New password
+                စကားဝှက် အသစ်
                 <input name="newPassword" type="password" autoComplete="new-password" minLength={6} required />
               </label>
               <label>
-                Confirm password
+                စကားဝှက် ထပ်ရိုက်ပါ
                 <input name="confirmation" type="password" autoComplete="new-password" minLength={6} required />
               </label>
             </>
           )}
           <button className="account-primary" type="submit">
-            {pending ? 'Working…' : reset ? 'Reset password' : 'Verify phone number'}
+            {pending ? 'လုပ်ဆောင်နေပါတယ်…' : reset ? 'စကားဝှက် ပြောင်းမယ်' : 'ဖုန်းနံပါတ် အတည်ပြုမယ်'}
           </button>
           <button className="account-secondary" type="button" disabled={seconds > 0} onClick={resend}>
-            {seconds > 0 ? 'Resend code in ' + seconds + 's' : 'Resend code'}
+            {seconds > 0 ? seconds + ' စက္ကန့်အကြာတွင် ကုဒ်ပြန်ပို့နိုင်မည်' : 'ကုဒ် ပြန်ပို့မယ်'}
           </button>
         </fieldset>
         {notice && !error && <p className="account-feedback" role="status">{notice}</p>}
         {error && <p className="account-error" role="alert">{error}</p>}
       </form>
       <div className="account-links">
-        <Link to={restartPath}>{reset ? 'Request a reset code' : 'Start sign up'}</Link>
-        <Link to="/login">Back to Log In</Link>
+        <Link to={restartPath}>{reset ? 'ကုဒ်အသစ် တောင်းဆိုမယ်' : 'အကောင့်ဖွင့်ရန် ပြန်စမယ်'}</Link>
+        <Link to="/login">အကောင့်ဝင်ရန် ပြန်မယ်</Link>
       </div>
     </AuthPanel>
   )

@@ -1,65 +1,72 @@
 import { Link, useOutletContext } from 'react-router'
-import CatalogImage from '../components/CatalogImage'
-import CategoryGrid from '../components/CategoryGrid'
+import BrowseProductCard from '../components/BrowseProductCard'
+import HomeBanner from '../components/HomeBanner'
 import PageHeading, { storeName } from '../components/PageHeading'
-import ProductGrid from '../components/ProductGrid'
-import WindowedProductGrid from '../components/WindowedProductGrid'
-import type { Catalog } from '../data/products'
+import WindowedChunk from '../components/WindowedChunk'
+import { type Catalog, type Product, getSectionProducts, getSectionTitle } from '../data/products'
+import './HomePage.css'
 
-const heroImage = 'https://images.unsplash.com/photo-1441986300917-64674bd600d8?w=800&q=80'
-const categoryPreviewCount = 3
+const categoryPreviewCount = 10
+const productPreviewCount = 50
+
+function HomeProductRow({ tag, products }: { tag: string; products: Product[] }) {
+  if (!products.length) return null
+
+  const title = getSectionTitle(tag)
+  const headingId = 'home-section-' + encodeURIComponent(tag)
+  return (
+    <section className="home-products" aria-labelledby={headingId}>
+      <div className="home-section__header">
+        <h2 id={headingId}>{title}</h2>
+        <Link className="home-section__more" to={'/section/' + encodeURIComponent(tag)}
+          aria-label={title + ' ထပ်ကြည့်မယ်'}>ထပ်ကြည့်မယ်</Link>
+      </div>
+      <WindowedChunk className="home-products__window" spacerClassName="home-products__spacer" spacerStyle={{}}
+        browseLabel={title + ' ပစ္စည်းများ ကြည့်မယ်'}>
+        <ul className="home-products__rail" data-product-rail>
+          {products.slice(0, productPreviewCount).map((product) => (
+            <li key={product.id}><BrowseProductCard product={product} heading="h3" sizes="224px" /></li>
+          ))}
+        </ul>
+      </WindowedChunk>
+    </section>
+  )
+}
 
 export default function HomePage() {
-  const { banner, categories, featuredProducts } = useOutletContext<Catalog>()
+  const { banners, categories, products, tags } = useOutletContext<Catalog>()
+  const sections = ['discount', ...tags.filter((tag) => tag.trim().toLowerCase() !== 'discount')]
 
   return (
-    <>
-      <section
-        className={banner?.image ? 'catalog-hero catalog-hero--api' : 'catalog-hero'}
-        aria-labelledby="catalog-hero-content"
-      >
-        <CatalogImage
-          src={banner?.image ?? heroImage}
-          sizes="(min-width: 73rem) 68rem, 94vw"
-          priority
-        />
-        <div className="catalog-hero__content" id="catalog-hero-content">
-          <PageHeading title={banner?.title || storeName} documentTitle={storeName} />
-          {banner?.description && <p>{banner.description}</p>}
-        </div>
-      </section>
+    <div className="home-page">
+      <PageHeading title="ကိုမင်း D.I.Y ပစ္စည်းများ" documentTitle={storeName} className="home-page__title" />
+      <div className="home-search">
+        <Link className="home-search__link" to="/search">
+          <svg aria-hidden="true" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">
+            <circle cx="10.5" cy="10.5" r="6" /><path d="m15 15 4.5 4.5" />
+          </svg>
+          အမျိုးအစားတွေ ရှာမယ်
+        </Link>
+        <p>ပစ္စည်းအမျိုးအစား နာမည် သို့မဟုတ် စကားလုံးအချို့ ရိုက်ပြီး ရှာနိုင်ပါတယ်</p>
+      </div>
 
-      <section className="catalog-section" aria-labelledby="collections-title">
-        <h2 id="collections-title">Collections</h2>
-        <CategoryGrid categories={categories.slice(0, categoryPreviewCount)} />
-        {categories.length > categoryPreviewCount && (
-          <Link className="store-button" to="/collection">View all collections</Link>
-        )}
-      </section>
+      <HomeBanner banners={banners} />
 
-      <section className="catalog-section" aria-labelledby="featured-title">
-        <h2 id="featured-title">Featured Products</h2>
-        {featuredProducts.length ? (
-          <ProductGrid products={featuredProducts} featured />
-        ) : (
-          <p className="catalog-section__empty">No products available</p>
-        )}
-      </section>
+      {categories.length > 0 && (
+        <section className="home-categories" aria-labelledby="home-categories-title">
+          <div className="home-section__header">
+            <h2 id="home-categories-title">ပစ္စည်း အမျိုးအစားများ</h2>
+            <Link className="home-section__more" to="/collection">အားလုံးကြည့်မယ်</Link>
+          </div>
+          <ul className="home-categories__rail">
+            {categories.slice(0, categoryPreviewCount).map(({ slug, name }) => (
+              <li key={slug}><Link to={'/collection/' + encodeURIComponent(slug)}>{name} များ</Link></li>
+            ))}
+          </ul>
+        </section>
+      )}
 
-      {categories.map(({ slug, name, products }) => {
-        const headingId = 'catalog-category-' + encodeURIComponent(slug)
-        return (
-          <section key={slug} className="catalog-section" aria-labelledby={headingId}>
-            <div className="catalog-section__header">
-              <h2 id={headingId}>{name}</h2>
-              <Link to={'/collection/' + encodeURIComponent(slug)} aria-label={'View all ' + name + ' products'}>
-                View all
-              </Link>
-            </div>
-            <WindowedProductGrid products={products} />
-          </section>
-        )
-      })}
-    </>
+      {sections.map((tag) => <HomeProductRow key={tag} tag={tag} products={getSectionProducts(products, tag)} />)}
+    </div>
   )
 }

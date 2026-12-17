@@ -13,18 +13,14 @@ export default function CatalogLayout() {
 
   useEffect(() => {
     let active = true
-    const controller = new AbortController()
-    const timeout = window.setTimeout(() => controller.abort(), 10000)
 
-    loadCatalog(controller.signal).then(
+    loadCatalog().then(
       (catalog) => { if (active) setState({ status: 'ready', catalog }) },
       () => { if (active) setState({ status: 'error' }) },
-    ).finally(() => window.clearTimeout(timeout))
+    )
 
     return () => {
       active = false
-      window.clearTimeout(timeout)
-      controller.abort()
     }
   }, [attempt])
 
@@ -32,12 +28,12 @@ export default function CatalogLayout() {
 
   return (
     <section className="store-page">
-      <PageHeading title="Catalog" />
+      <PageHeading title="ပစ္စည်းစာရင်း" />
       {state.status === 'loading' ? (
-        <p role="status">Loading products…</p>
+        <p role="status">ပစ္စည်းများ ဖွင့်နေပါသည်…</p>
       ) : (
         <>
-          <p role="alert">The catalog could not be loaded.</p>
+          <p role="alert">ပစ္စည်းစာရင်းကို မဖွင့်နိုင်သေးပါ</p>
           <button
             className="store-button"
             type="button"
@@ -46,7 +42,7 @@ export default function CatalogLayout() {
               setAttempt((previous) => previous + 1)
             }}
           >
-            Try again
+            ပြန်စမ်းမယ်
           </button>
         </>
       )}

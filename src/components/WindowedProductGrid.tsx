@@ -1,6 +1,6 @@
 import type { CSSProperties } from 'react'
 import type { Product } from '../data/products'
-import ProductGrid from './ProductGrid'
+import BrowseProductCard from './BrowseProductCard'
 import WindowedChunk from './WindowedChunk'
 
 // A chunk ends on a complete row in both the two- and four-column grids.
@@ -13,8 +13,8 @@ export default function WindowedProductGrid({ products }: { products: Product[] 
   })
 
   return (
-    <div className="catalog-product-window">
-      {chunks.map((chunk) => (
+    <div className="catalog-product-window" role="list" aria-label="ပစ္စည်းများ">
+      {chunks.map((chunk, chunkIndex) => (
         <WindowedChunk
           key={chunk[0].id}
           className="catalog-product-window__chunk"
@@ -23,9 +23,15 @@ export default function WindowedProductGrid({ products }: { products: Product[] 
             '--compact-product-rows': Math.ceil(chunk.length / 2),
             '--wide-product-rows': Math.ceil(chunk.length / 4),
           } as CSSProperties}
-          browseLabel="Browse products"
+          browseLabel="ပစ္စည်းများ ကြည့်မယ်"
         >
-          <ProductGrid products={chunk} heading="h3" />
+          <div className="product-grid">
+            {chunk.map((product, index) => (
+              <div key={product.id} role="listitem" aria-posinset={chunkIndex * chunkSize + index + 1} aria-setsize={products.length}>
+                <BrowseProductCard product={product} sizes="(min-width: 73rem) 17rem, (min-width: 54rem) 23vw, 46vw" />
+              </div>
+            ))}
+          </div>
         </WindowedChunk>
       ))}
     </div>

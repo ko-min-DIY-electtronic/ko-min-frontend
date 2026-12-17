@@ -1,79 +1,143 @@
-import { type FormEvent, useEffect, useRef, useState } from 'react'
-import { useOutletContext, useSearchParams } from 'react-router'
+import { type FormEvent, useState } from 'react'
+import { Link, Navigate, useLocation, useNavigate, useOutletContext, useSearchParams } from 'react-router'
 import PageHeading from '../components/PageHeading'
-import SearchResults from '../components/SearchResults'
+import WindowedProductGrid from '../components/WindowedProductGrid'
 import type { Catalog } from '../data/products'
 import './SearchPage.css'
 
-const searchDelay = 250
+function readFilters(params: URLSearchParams) {
+  return {
+    name: (params.get('q') ?? params.get('query') ?? '').trim(),
+    category: (params.get('category') ?? '').trim(),
+  }
+}
 
 export default function SearchPage() {
-  const { products } = useOutletContext<Catalog>()
+  const { categories } = useOutletContext<Catalog>()
   const [params, setParams] = useSearchParams()
-  const input = useRef<HTMLInputElement>(null)
-  const query = params.get('q') ?? ''
-  const normalizedQuery = query.trim().toLowerCase()
-  const [appliedQuery, setAppliedQuery] = useState(normalizedQuery)
+  const navigate = useNavigate()
+  const [invalid, setInvalid] = useState(false)
+  const name = params.get('name') ?? ''
+  const category = categories.some(({ slug }) => slug === params.get('in')) ? params.get('in') ?? '' : ''
+  const legacy = readFilters(params)
 
-  useEffect(() => {
-    if (!normalizedQuery || normalizedQuery === appliedQuery) return
-
-    const timer = window.setTimeout(() => setAppliedQuery(normalizedQuery), searchDelay)
-    return () => window.clearTimeout(timer)
-  }, [normalizedQuery, appliedQuery])
-
-  const term = normalizedQuery ? appliedQuery : ''
-  const results = term ? products.filter((product) => product.name.toLowerCase().includes(term)) : products
-  const isPending = Boolean(normalizedQuery && normalizedQuery !== appliedQuery)
-
-  function updateQuery(value: string) {
+  if (params.has('q') || params.has('query') || params.has('category')) {
     const next = new URLSearchParams(params)
-    if (value) next.set('q', value)
-    else next.delete('q')
-    setParams(next, { replace: true })
-    if (!value.trim()) setAppliedQuery('')
+    next.delete('q')
+    if (legacy.name) next.set('query', legacy.name)
+    else next.delete('query')
+    if (legacy.category) next.set('category', legacy.category)
+    else next.delete('category')
+    return <Navigate replace to={{ pathname: '/search-results', search: next.toString() }} />
   }
 
-  function submitSearch(event: FormEvent<HTMLFormElement>) {
+  function changeField(field: 'name' | 'in', value: string) {
+    setInvalid(false)
+    setParams((current) => {
+      const next = new URLSearchParams(current)
+      if (value) next.set(field, value)
+      else next.delete(field)
+      return next
+    }, { replace: true })
+  }
+
+  function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    setAppliedQuery(normalizedQuery)
+    const query = name.trim()
+    if (!query && !category) {
+      setInvalid(true)
+      return
+    }
+
+    const next = new URLSearchParams()
+    if (query) next.set('query', query)
+    if (category) next.set('category', category)
+    void navigate({ pathname: '/search-results', search: next.toString() }, { state: { fromSearchForm: true } })
   }
 
   return (
-    <section className="search-page">
-      <PageHeading className="search-page__title" title="Search" />
-      <form className="search-field" role="search" onSubmit={submitSearch}>
-        <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">
-          <circle cx="10.5" cy="10.5" r="6" />
-          <path d="m15 15 4.5 4.5" />
-        </svg>
-        <input
-          ref={input}
-          type="search"
-          aria-label="Search products"
-          placeholder="Search products..."
-          value={query}
-          onChange={(event) => updateQuery(event.target.value)}
-        />
-        {query && (
-          <button
-            type="button"
-            aria-label="Clear search"
-            onClick={() => {
-              updateQuery('')
-              input.current?.focus()
-            }}
-          >
-            <span aria-hidden="true">×</span>
-          </button>
-        )}
+    <section className="search-page search-page--form">
+      <header className="search-page__header"><PageHeading title="ပစ္စည်း တွေရှာမယ်" /></header>
+      <form className="search-form" role="search" onSubmit={submit}>
+        <div className="search-form__fields">
+          <div className="search-form__field">
+            <label htmlFor="search-product-name">
+              <svg aria-hidden="true" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">
+                <path d="M4 8h16v12H4zM3 4h18v4H3zM9 12h6" />
+              </svg>
+              ပစ္စည်းနာမည်
+            </label>
+            <input id="search-product-name" type="search" value={name}
+              aria-describedby={invalid ? 'search-form-error' : undefined}
+              placeholder="ဥပမာ ပစ္စည်းအမည် (သို့) စကားလုံး"
+              onChange={(event) => changeField('name', event.target.value)} />
+          </div>
+          <div className="search-form__field">
+            <label htmlFor="search-product-category">
+              <svg aria-hidden="true" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">
+                <path d="m7 3 4 7H3zM3 14h7v7H3z" /><circle cx="17" cy="17" r="3.5" />
+              </svg>
+              ပစ္စည်းအမျိုးအစား
+            </label>
+            <select id="search-product-category" value={category}
+              aria-describedby={invalid ? 'search-form-error' : undefined}
+              onChange={(event) => changeField('in', event.target.value)}>
+              <option value="">အမျိုးအစား ရွေးပါ (အားလုံး)</option>
+              {[...categories].sort((left, right) => left.slug.localeCompare(right.slug)).map(({ slug }) => (
+                <option key={slug} value={slug}>{slug}</option>
+              ))}
+            </select>
+          </div>
+          {invalid && <p id="search-form-error" className="search-form__error" role="alert">
+            ရှာဖွေလိုသည့် အမည်ကို ရိုက်ပါ သို့မဟုတ် အမျိုးအစား ရွေးပါ
+          </p>}
+        </div>
+        <footer className="search-form__actions">
+          <button className="store-button search-form__submit" type="submit">ပစ္စည်းရှာမယ်</button>
+        </footer>
       </form>
+    </section>
+  )
+}
 
-      {results.length > 0 ? (
-        <SearchResults key={term} products={results} />
-      ) : !isPending && (
-        <p role="status" className="search-page__empty">No products found</p>
-      )}
+export function SearchResultsPage() {
+  const { products, categories } = useOutletContext<Catalog>()
+  const [params] = useSearchParams()
+  const { state } = useLocation()
+  const navigate = useNavigate()
+  const { name, category } = readFilters(params)
+  const term = name.toLowerCase()
+  const results = products.filter((product) =>
+    (!term || product.name.toLowerCase().includes(term)) && (!category || product.category === category),
+  )
+  const draft = new URLSearchParams()
+  if (name) draft.set('name', name)
+  if (category) draft.set('in', category)
+  const formLocation = { pathname: '/search', search: draft.toString() }
+
+  return (
+    <section className="search-page search-page--results">
+      <header className="search-page__header search-page__header--results">
+        <button className="collection-page__back search-page__back" type="button" aria-label="ရှာဖွေရေးသို့ ပြန်မယ်"
+          onClick={() => {
+            if (state?.fromSearchForm === true) void navigate(-1)
+            else void navigate(formLocation, { replace: true })
+          }}>
+          <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+            strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round"><path d="M19 12H5m7 7-7-7 7-7" /></svg>
+        </button>
+        <PageHeading title="ကိုက်ညီသော ပစ္စည်းများ" />
+      </header>
+      <div className="search-results__summary">
+        <p>
+          {name && <>“{name}” · </>}
+          {category && <>{categories.find(({ slug }) => slug === category)?.slug ?? category} · </>}
+          ပစ္စည်း {results.length} ခု
+        </p>
+        <Link to={formLocation}>ပြန်ရှာမယ်</Link>
+      </div>
+      {results.length ? <WindowedProductGrid key={JSON.stringify([term, category])} products={results} />
+        : <p className="search-page__empty" role="status">ရှာတွေ့သော ပစ္စည်း မရှိပါ</p>}
     </section>
   )
 }
