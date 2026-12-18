@@ -18,7 +18,7 @@ export default function CategoriesPage() {
 
   return (
     <section className="category-page">
-      <header className="category-page__header">
+      <header className="store-tab-header category-page__header">
         <PageHeading title="ပစ္စည်း အမျိုးအစားများ" />
       </header>
       <CategorySearchField

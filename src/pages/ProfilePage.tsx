@@ -1,17 +1,15 @@
 import { type ReactNode, useState } from 'react'
 import { Link } from 'react-router'
 import { useCustomerSession, useProfileAccount } from '../auth/session'
-import FavoriteIcon from '../components/FavoriteIcon'
 import PageHeading from '../components/PageHeading'
 import ProfileDialog, { type ProfilePanel } from '../components/ProfileDialogs'
-import { useShopping } from '../store/shoppingStore'
 import './ProfilePage.css'
 
 const icons = {
   account: <><circle cx="12" cy="7" r="4" /><path d="M4 21v-2a8 8 0 0 1 16 0v2z" /></>,
   orders: <><circle cx="12" cy="12" r="9" /><path d="M12 6v6l4 2" /></>,
   address: <><path d="M19 10c0 5-7 11-7 11S5 15 5 10a7 7 0 1 1 14 0Z" /><circle cx="12" cy="10" r="2.5" /></>,
-  chat: <><path d="M4 5h16v11H9l-5 4z" /><path d="M8 10h1m3 0h1m3 0h1" /></>,
+  chat: <><path d="M6 4h12a3 3 0 0 1 3 3v7a3 3 0 0 1-3 3h-5l-5 4v-4H6a3 3 0 0 1-3-3V7a3 3 0 0 1 3-3Z" /><path d="M8 10.5h.01m4 0h.01m4 0h.01" /></>,
   logout: <><path d="M10 4H4v16h6m4-4 4-4-4-4m-6 4h10" /></>,
 }
 
@@ -22,48 +20,47 @@ function MenuIcon({ name }: { name: keyof typeof icons }) {
   )
 }
 
-function MenuCard({ icon, title, children, action }: {
+function MenuCard({ icon, title, children, to }: {
   icon: keyof typeof icons
   title: string
   children: ReactNode
-  action: { to: string } | { onClick: () => void }
+  to: string
 }) {
-  const content = (
-    <>
+  return (
+    <Link className="account-menu__card" to={to}>
       <MenuIcon name={icon} />
       <span className="account-menu__copy"><strong>{title}</strong><span>{children}</span></span>
-      <span className="account-menu__arrow" aria-hidden="true">›</span>
-    </>
+      <svg className="account-menu__arrow" aria-hidden="true" width="20" height="20" viewBox="0 0 24 24"
+        fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
+        <path d="m9 5 7 7-7 7" />
+      </svg>
+    </Link>
   )
-  return 'to' in action
-    ? <Link className="account-menu__card" to={action.to}>{content}</Link>
-    : <button className="account-menu__card" type="button" onClick={action.onClick}>{content}</button>
 }
 
 export default function ProfilePage() {
-  const { favorites } = useShopping()
   const { checking, notice, refresh, startDemoProfile } = useCustomerSession()
   const account = useProfileAccount()
   const [panel, setPanel] = useState<ProfilePanel | null>(null)
 
   return (
     <section className="profile-page">
-      <header className="profile-page__header"><PageHeading title="မိမိအကောင့်" /></header>
+      <header className="store-tab-header profile-page__header"><PageHeading title="မိမိအကောင့်" /></header>
 
       {checking ? <p role="status">အကောင့် စစ်ဆေးနေပါတယ်…</p>
         : account ? (
           <div className="account-menu">
             {account.kind === 'demo' && <p className="profile-summary__demo">စမ်းသပ်အကောင့်</p>}
-            <MenuCard icon="account" title="မိမိအကောင့် အသေးစိတ်" action={{ to: '/account-detail' }}>
-              အကောင့်နဲ့ ပတ်သက်တဲ့ အချက်အလက်များ
+            <MenuCard icon="account" title="မိမိအကောင့် အသေးစိတ်" to="/account-detail">
+              အကောင့်နဲ့ ပတ်သက်တဲ့ အသေးစိတ် အချက်အလက်များ
             </MenuCard>
-            <MenuCard icon="orders" title="မှာယူမှု အနှစ်ချုပ်" action={{ to: '/order-history' }}>
-              မှာယူထားသော အမှာစာများ ကြည့်မယ်
+            <MenuCard icon="orders" title="မှာယူမှု အနှစ်ချုပ်" to="/order-history">
+              မှာယူထားသော အမှာစာတွေရဲ့ အသေးစိတ် မှတ်တမ်းများ
             </MenuCard>
-            <MenuCard icon="address" title="နေရပ် လိပ်စာ" action={{ to: '/address' }}>
+            <MenuCard icon="address" title="နေရပ် လိပ်စာ" to="/address">
               ပစ္စည်းများ ပို့ဆောင်ရမယ့် နေရပ်လိပ်စာ
             </MenuCard>
-            <MenuCard icon="chat" title="Chat" action={{ to: '/chat' }}>ဖောက်သည်ဝန်ဆောင်မှု</MenuCard>
+            <MenuCard icon="chat" title="Chat" to="/chat"><span lang="en">Chat with the customer service</span></MenuCard>
             <button className="account-menu__logout" type="button" onClick={() => setPanel('logout')}>
               <MenuIcon name="logout" />{account.kind === 'demo' ? 'စမ်းသပ်အကောင့်မှ ထွက်မယ်' : 'အကောင့်မှထွက်မယ်'}
             </button>
@@ -81,10 +78,6 @@ export default function ProfilePage() {
             </div>
           </div>
         )}
-      <Link className="account-menu__favorites" to="/favorites">
-        <FavoriteIcon /> သိမ်းထားသော ပစ္စည်းများ
-        {favorites.length > 0 && <span className="shopping-profile-link__count">{favorites.length}</span>}
-      </Link>
       {panel && account && <ProfileDialog panel={panel} account={account} onClose={() => setPanel(null)} />}
     </section>
   )

@@ -14,6 +14,8 @@ const postFields = {
 } as const
 
 type AuthAction = keyof typeof postFields
+type AccountAction = 'profile-name' | 'shipping-address' | 'delete-address' | 'phone-change/start'
+  | 'phone-change/resend' | 'phone-change/verify' | 'password-change'
 type RecordValue = Record<string, unknown>
 type ShippingAddress = { id: string; note: string; address: string; township: string; city: string }
 type Session = { user: { name: string; phoneNumber: string }; addresses: ShippingAddress[]; expiresAt: number }
@@ -197,7 +199,7 @@ export function customerAuthPlugin(configuredBase: string | undefined): Plugin {
     return customerProfile(profile, claims.expiresAt, addresses)
   }
 
-  async function updateAccount(req: IncomingMessage, res: ServerResponse, action: 'profile-name' | 'shipping-address') {
+  async function updateAccount(req: IncomingMessage, res: ServerResponse, action: AccountAction) {
     const token = tokenFrom(req)
     const claims = tokenClaims(token)
     if (!claims) {
@@ -219,7 +221,7 @@ export function customerAuthPlugin(configuredBase: string | undefined): Plugin {
   }
 
   async function saveAccount(
-    res: ServerResponse, action: 'profile-name' | 'shipping-address', token: string, userId: string,
+    res: ServerResponse, action: AccountAction, token: string, userId: string,
     input: RecordValue | null,
   ) {
     const current = await sessionFor(token)
@@ -230,6 +232,54 @@ export function customerAuthPlugin(configuredBase: string | undefined): Plugin {
     }
 
     const headers = { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' }
+    if (action === 'password-change') {
+      const oldPassword = typeof input?.oldPassword === 'string' ? input.oldPassword : ''
+      const newPassword = typeof input?.newPassword === 'string' ? input.newPassword : ''
+      if (!oldPassword || oldPassword.length > 256 || newPassword.length < 6 || newPassword.length > 128) {
+        json(res, 400, { code: 'invalid-input' })
+        return
+      }
+      const check = await upstream('/confirm-old-password', {
+        method: 'POST', headers, body: JSON.stringify({ phoneNumber: current.user.phoneNumber, oldPassword }),
+      })
+      if (check.response.status === 401) {
+        json(res, 400, { code: 'incorrect-password' })
+        return
+      }
+      if (!accountWriteSucceeded(res, check.response, check.payload)) return
+      const passwordChangeToken = trimField(record(check.payload.data)?.token)
+      if (!passwordChangeToken) throw new Error('Missing password change token')
+      const update = await upstream('/update-password', {
+        method: 'POST', headers, body: JSON.stringify({ passwordChangeToken, newPassword }),
+      })
+      if (accountWriteSucceeded(res, update.response, update.payload)) json(res, 200, { saved: true })
+      return
+    }
+
+    if (action === 'phone-change/start' || action === 'phone-change/resend' || action === 'phone-change/verify') {
+      await changePhone(res, action, headers, current, userId, input)
+      return
+    }
+
+    if (action === 'delete-address') {
+      const addressId = trimField(input?.addressId)
+      if (!current.addresses.some(({ id }) => id === addressId)) {
+        json(res, 404, { code: 'address-unavailable' })
+        return
+      }
+      const { response, payload } = await upstream('/addresses/' + encodeURIComponent(addressId), {
+        method: 'DELETE', headers,
+      })
+      if (response.status === 404) {
+        json(res, 404, { code: 'address-unavailable' })
+        return
+      }
+      if (!accountWriteSucceeded(res, response, payload)) return
+      const addresses = current.addresses.filter(({ id }) => id !== addressId)
+      json(res, 200, { session: { ...current, addresses } })
+      return
+    }
+
     let update: Session
     let savedAddressId: string | undefined
     if (action === 'profile-name') {
@@ -286,6 +336,38 @@ export function customerAuthPlugin(configuredBase: string | undefined): Plugin {
     }
 
     json(res, 200, { session: update, addressId: savedAddressId })
+  }
+
+  async function changePhone(
+    res: ServerResponse, action: 'phone-change/start' | 'phone-change/resend' | 'phone-change/verify',
+    headers: Record<string, string>, current: Session, userId: string, input: RecordValue | null,
+  ) {
+    const newPhoneNumber = trimField(input?.newPhoneNumber)
+    const otpCode = trimField(input?.otpCode)
+    if ((action === 'phone-change/start' && !/^\+?\d{7,15}$/.test(newPhoneNumber))
+      || (action === 'phone-change/verify' && !/^\d{4,8}$/.test(otpCode))) {
+      json(res, 400, { code: 'invalid-input' })
+      return
+    }
+    const body = action === 'phone-change/start' ? { newPhoneNumber }
+      : action === 'phone-change/verify' ? { otpCode } : {}
+    const { response, payload } = await upstream('/' + action, { method: 'POST', headers, body: JSON.stringify(body) })
+    if (action === 'phone-change/verify' && response.status === 400) {
+      json(res, 400, { code: 'invalid-code' })
+      return
+    }
+    if (!accountWriteSucceeded(res, response, payload)) return
+    const data = record(payload.data)
+    if (action !== 'phone-change/verify') {
+      const phoneNumber = trimField(data?.newPhoneNumber)
+      if (!phoneNumber) throw new Error('Missing phone change target')
+      json(res, 200, { phoneNumber })
+      return
+    }
+    const profile = record(data?.user)
+    const session = profile?._id === userId ? customerProfile(profile, current.expiresAt, current.addresses) : null
+    if (!session) throw new Error('Invalid phone change profile')
+    json(res, 200, { session })
   }
 
   function accountWriteSucceeded(
@@ -403,7 +485,21 @@ export function customerAuthPlugin(configuredBase: string | undefined): Plugin {
 
   async function handle(req: IncomingMessage, res: ServerResponse, action: string) {
     if (action === 'delivery-locations' && req.method === 'GET') {
-      const { response, payload } = await upstream('/delivery')
+      const token = tokenFrom(req)
+      if (!tokenClaims(token)) {
+        setCookie(res, '', 0)
+        json(res, 401, { code: 'session-required' })
+        return
+      }
+
+      const { response, payload } = await upstream('/delivery', {
+        headers: { Authorization: 'Bearer ' + token },
+      })
+      if (response.status === 401 || response.status === 403) {
+        setCookie(res, '', 0)
+        json(res, 401, { code: 'session-required' })
+        return
+      }
       if (!response.ok || payload?.status !== 'success' || !Array.isArray(payload.data)) {
         json(res, 502, { code: 'unavailable' })
         return
@@ -450,7 +546,9 @@ export function customerAuthPlugin(configuredBase: string | undefined): Plugin {
       await customerActivity(req, res, action)
       return
     }
-    if (action === 'profile-name' || action === 'shipping-address') {
+    if (action === 'profile-name' || action === 'shipping-address' || action === 'delete-address'
+      || action === 'phone-change/start' || action === 'phone-change/resend'
+      || action === 'phone-change/verify' || action === 'password-change') {
       await updateAccount(req, res, action)
       return
     }

@@ -217,18 +217,16 @@
   overflow-wrap: anywhere;
 }
 
-.account-menu__copy > span,
-.account-menu__arrow {
+.account-menu__copy > span {
   color: var(--store-muted);
   font-size: 0.875rem;
 }
 
 .account-menu__arrow {
-  font-size: 1.5rem;
+  color: var(--store-muted);
 }
 
-.account-menu__logout,
-.account-menu__favorites {
+.account-menu__logout {
   display: flex;
   align-items: center;
   justify-content: center;
@@ -251,11 +249,49 @@
   background: transparent;
 }
 
-.account-menu__favorites {
-  width: fit-content;
-  max-width: 100%;
-  margin-block-start: 1rem;
-  text-decoration: none;
+@media (max-width: 43.75rem) {
+  .account-menu {
+    gap: 1.75rem;
+    margin-block-start: 1.25rem;
+    margin-inline: 0.25rem;
+  }
+
+  .account-menu__card {
+    grid-template-columns: 3rem minmax(0, 1fr) 1.25rem;
+    gap: clamp(0.75rem, 4.2vw, 1rem);
+    padding: 1.1875rem 1rem;
+    border-color: #e5e5e5;
+    border-radius: 0.75rem;
+  }
+
+  .account-menu__icon {
+    width: 3rem;
+    height: 3rem;
+  }
+
+  .account-menu__copy {
+    gap: 0.25rem;
+  }
+
+  .account-menu__copy strong {
+    font-size: 1rem;
+    font-weight: 650;
+  }
+
+  .account-menu__copy > span {
+    color: #666;
+    font-size: 0.75rem;
+    line-height: 1rem;
+  }
+
+  .account-menu__logout {
+    min-height: 4rem;
+    padding-block: 0.5rem;
+    border-color: #e5e5e5;
+    border-radius: 1.5rem;
+    color: #bc302a;
+    font-size: 0.875rem;
+  }
 }
 
 .account-records {

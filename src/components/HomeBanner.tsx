@@ -43,11 +43,13 @@ export default function HomeBanner({ banners }: { banners: Banner[] }) {
       >
         {items.map(({ id, title, description, image }, index) => (
           <article className="home-banner__slide" key={id || 'fallback'} inert={index !== active} aria-hidden={index !== active}>
-            <CatalogImage src={image ?? fallbackImage} sizes="(min-width: 73rem) 68rem, 100vw" priority={index === 0} />
-            <div className="home-banner__copy">
-              <h2>{title || fallback.title}</h2>
-              <p>{description || fallback.description}</p>
-              {id && <Link className="home-banner__action" to={'/banner/' + encodeURIComponent(id)}>မြန်မြန်ဝယ်မယ်</Link>}
+            <div className="home-banner__card">
+              <CatalogImage src={image ?? fallbackImage} sizes="(max-width: 43.75rem) calc(100vw - 20px), (min-width: 73rem) 68rem, 100vw" priority={index === 0} />
+              <div className="home-banner__copy">
+                <h2>{title || fallback.title}</h2>
+                <p>{description || fallback.description}</p>
+                {id && <Link className="home-banner__action" to={'/banner/' + encodeURIComponent(id)}>မြန်မြန်ဝယ်မယ်</Link>}
+              </div>
             </div>
           </article>
         ))}

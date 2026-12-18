@@ -22,7 +22,7 @@ function Purchase({ product, onContinue }: { product: ProductDetail; onContinue:
   const [confirmed, setConfirmed] = useState(false)
   const navigate = useNavigate()
   const titleId = useId()
-  const stored = cart.find(({ id }) => id === product.id)?.quantity ?? 0
+  const stored = cart.find(({ id }) => id === product.id)?.quantity ?? 1
   const limit = product.stockQuantity ?? 0
   const quantity = Math.min(selected ?? stored, limit)
   const retail = getProductRetailPrice(product)
@@ -30,7 +30,10 @@ function Purchase({ product, onContinue }: { product: ProductDetail; onContinue:
   return (
     <>
       <div className="product-detail__body">
-        <ProductImageGallery images={product.images} name={product.name} />
+        <div className="product-detail__media">
+          <ProductImageGallery images={product.images} name={product.name} tags={product.tags} />
+          <FavoriteToggle className="product-detail__icon-button product-detail__favorite" product={product} />
+        </div>
         <div className="product-detail__info">
           <h1 className="product-detail__name">{product.name}</h1>
           {product.description && <p className="product-detail__description">{product.description}</p>}
@@ -93,10 +96,18 @@ function Purchase({ product, onContinue }: { product: ProductDetail; onContinue:
       </footer>
       {confirmed && (
         <ModalDialog className="product-detail__confirmation" titleId={titleId} onClose={() => setConfirmed(false)}>
-          <h2 id={titleId}>စျေးခြင်းထဲ ထည့်ပြီးပါပြီ</h2>
+          <span className="product-detail__confirmation-icon">
+            <svg aria-hidden="true" width="38" height="38" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M2 3h3l3 13h12M6 5h15l-2 8H7.3" />
+              <circle cx="9" cy="20" r="1" />
+              <circle cx="19" cy="20" r="1" />
+            </svg>
+          </span>
+          <h2 id={titleId}><span aria-hidden="true">🛒 </span>ပစ္စည်းကို Cart ထဲသို့ ထည့်ပြီးပါပြီ</h2>
+          <p>သင် နောက်ထပ် ဘာလုပ်ချင်ပါသလဲ?</p>
           <div className="product-detail__confirmation-actions">
-            <button className="store-button" type="button" onClick={onContinue}>ပစ္စည်း ဆက်ဝယ်မယ်</button>
-            <button className="store-button" type="button" onClick={() => { void navigate('/cart') }}>စျေးခြင်းထဲ သွားမယ်</button>
+            <button className="store-button product-detail__continue" type="button" onClick={onContinue}>ပစ္စည်း ဆက်ဝယ်မယ်</button>
+            <button className="store-button" type="button" onClick={() => { void navigate('/cart') }}>Cart ထဲ သွားမယ်</button>
           </div>
         </ModalDialog>
       )}
@@ -143,7 +154,6 @@ function ProductDetails({ code }: { code: string }) {
           </svg>
         </button>
         <p className="product-detail__header-title">{detailTitle}</p>
-        {product && <FavoriteToggle className="product-detail__icon-button product-detail__favorite" product={product} />}
       </header>
       {product ? <Purchase product={product} onContinue={back} /> : (
         <div className="product-detail__message">

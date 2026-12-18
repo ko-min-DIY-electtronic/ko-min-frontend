@@ -47,6 +47,7 @@ export function authMessage(error: unknown) {
   const code = error instanceof CustomerAuthError ? error.code : 'unavailable'
   switch (code) {
     case 'invalid-credentials': return 'ဖုန်းနံပါတ် သို့မဟုတ် စကားဝှက် မှားနေပါတယ်။'
+    case 'incorrect-password': return 'လက်ရှိ လျှို့ဝှက်နံပါတ် မှားနေပါတယ်။'
     case 'inactive-customer': return 'ဤအကောင့်ဖြင့် ဝင်ရောက်မရပါ။ ဖုန်းနံပါတ် အတည်ပြုပါ သို့မဟုတ် ဝန်ဆောင်မှုသို့ ဆက်သွယ်ပါ။'
     case 'expired-code': return 'ကုဒ်သက်တမ်း ကုန်ဆုံးသွားပါပြီ။ ကုဒ်အသစ် တောင်းဆိုပါ သို့မဟုတ် ပြန်စပါ။'
     case 'invalid-code': return 'SMS ကုဒ် မှားနေပါတယ်။ ပြန်စစ်ပြီး ထပ်ကြိုးစားပါ။'

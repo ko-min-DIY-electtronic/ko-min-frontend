@@ -1,5 +1,6 @@
 import { type FormEvent, useEffect, useId, useRef, useState } from 'react'
-import { CustomerAuthError, customerRequest, type CustomerSession } from '../auth/customerApi'
+import { Link } from 'react-router'
+import { authMessage, CustomerAuthError, customerRequest, type CustomerSession, type ShippingAddress } from '../auth/customerApi'
 import { useCustomerSession } from '../auth/session'
 import { useAuthAction } from '../auth/useAuthAction'
 
@@ -9,6 +10,8 @@ const detailIcons = {
   city: 'M3 21h18M6 21V3h12v18M10 7h4m-4 4h4m-4 4h4',
   home: 'm3 10 9-7 9 7M5 9v12h14V9m-9 12v-6h4v6',
   pin: 'M20 10c0 5-8 11-8 11S4 15 4 10a8 8 0 1 1 16 0Z M15 10a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z',
+  key: 'M21 8a5 5 0 0 1-6.7 4.7L7 20H3v-4l7.3-7.3A5 5 0 1 1 21 8Z M16 8h.01',
+  trash: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 10v7m4-7v7',
 }
 
 export function CheckoutDetailIcon({ icon }: { icon: keyof typeof detailIcons }) {
@@ -22,18 +25,20 @@ export function CheckoutDetailIcon({ icon }: { icon: keyof typeof detailIcons })
 
 type Location = { city: string; township: string }
 
-export default function CheckoutAddressPage({ onClose, onSaved }: {
+export default function CheckoutAddressPage({ address: savedAddress, onClose, onSaved, backLabel = 'Checkout သို့ ပြန်မယ်' }: {
+  address?: ShippingAddress
   onClose: () => void
-  onSaved: (id: string) => void
+  onSaved?: (id: string) => void
+  backLabel?: string
 }) {
   const titleId = useId()
   const { establish, clear } = useCustomerSession()
   const { error, pending, run, setError } = useAuthAction()
   const [locations, setLocations] = useState<Location[] | null>(null)
-  const [failed, setFailed] = useState(false)
+  const [loadError, setLoadError] = useState<CustomerAuthError | null>(null)
   const [loadAttempt, setLoadAttempt] = useState(0)
-  const [city, setCity] = useState('')
-  const [township, setTownship] = useState('')
+  const [city, setCity] = useState(savedAddress?.city ?? '')
+  const [township, setTownship] = useState(savedAddress?.township ?? '')
   const [edited, setEdited] = useState(false)
   const [confirmCancel, setConfirmCancel] = useState(false)
   const resumeButton = useRef<HTMLButtonElement>(null)
@@ -43,7 +48,11 @@ export default function CheckoutAddressPage({ onClose, onSaved }: {
     const request = new AbortController()
     void customerRequest<{ locations: Location[] }>('delivery-locations', { signal: request.signal })
       .then(({ locations }) => { if (!request.signal.aborted) setLocations(locations) })
-      .catch(() => { if (!request.signal.aborted) setFailed(true) })
+      .catch((failure: unknown) => {
+        if (!request.signal.aborted) {
+          setLoadError(failure instanceof CustomerAuthError ? failure : new CustomerAuthError('unavailable'))
+        }
+      })
     return () => request.abort()
   }, [loadAttempt])
 
@@ -51,8 +60,10 @@ export default function CheckoutAddressPage({ onClose, onSaved }: {
     if (confirmCancel) resumeButton.current?.focus()
   }, [confirmCancel])
 
-  const cities = [...new Set(locations?.map((location) => location.city))]
-  const townships = [...new Set(locations?.filter((location) => location.city === city).map((location) => location.township))]
+  const options = savedAddress ? [...(locations ?? []), savedAddress] : locations ?? []
+  const cities = [...new Set(options.map((location) => location.city))]
+  const townships = [...new Set(options.filter((location) => location.city === city).map((location) => location.township))]
+  const title = savedAddress ? 'လိပ်စာ ပြင်မယ်' : 'လိပ်စာအသစ် ထည့်မယ်'
 
   function cancel() {
     if (pending) return
@@ -84,11 +95,14 @@ export default function CheckoutAddressPage({ onClose, onSaved }: {
     }
     void run(
       (signal) => customerRequest<{ session: CustomerSession; addressId: string }>('shipping-address', {
-        signal, body: { note, address, city, township, create: 'true' },
+        signal, body: {
+          note, address, city, township,
+          ...(savedAddress ? { addressId: savedAddress.id } : { create: 'true' }),
+        },
       }),
       ({ session, addressId }) => {
         establish(session)
-        onSaved(addressId)
+        onSaved?.(addressId)
         onClose()
       },
       (failure) => {
@@ -104,22 +118,23 @@ export default function CheckoutAddressPage({ onClose, onSaved }: {
     <section className="checkout-address-page" aria-labelledby={titleId}>
       <header className="checkout-address-page__header">
         <button ref={backButton} className="checkout-page__back collection-page__back" type="button"
-          disabled={pending} onClick={cancel} aria-label="Checkout သို့ ပြန်မယ်">
+          disabled={pending} onClick={cancel} aria-label={backLabel}>
           <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor"
             strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round"><path d="M19 12H5m7 7-7-7 7-7" /></svg>
         </button>
-        <h1 id={titleId}>လိပ်စာအသစ် ထည့်မယ်</h1>
+        <h1 id={titleId}>{title}</h1>
       </header>
       <form noValidate hidden={confirmCancel} aria-busy={pending} onSubmit={save}
         onChange={() => { setEdited(true); setError('') }}>
         <fieldset className="checkout-address-page__fields" disabled={pending}>
           <label className="checkout-address-page__field">
             <span><CheckoutDetailIcon icon="pin" />လိပ်စာ နာမည်</span>
-            <input name="note" placeholder="လိပ်စာ နာမည်ထည့်ပါ" required />
+            <input name="note" defaultValue={savedAddress?.note} placeholder="လိပ်စာ နာမည်ထည့်ပါ" required />
           </label>
           <label className="checkout-address-page__field">
             <span><CheckoutDetailIcon icon="pin" />ပို့ဆောင်ရန် လိပ်စာ အတိအကျ</span>
-            <textarea name="address" rows={1} autoComplete="street-address" placeholder="လိပ်စာ အတိအကျ ထည့်ပေးပါ" required />
+            <textarea name="address" rows={1} autoComplete="street-address" defaultValue={savedAddress?.address}
+              placeholder="လိပ်စာ အတိအကျ ထည့်ပေးပါ" required />
           </label>
           <label className="checkout-address-page__field">
             <span id={titleId + "-city"}><CheckoutDetailIcon icon="city" />မြို့</span>
@@ -137,11 +152,16 @@ export default function CheckoutAddressPage({ onClose, onSaved }: {
               {townships.map((name) => <option key={name}>{name}</option>)}
             </select>
           </label>
-          {failed ? (
+          {loadError?.code === 'session-required' ? (
+            <div>
+              <p role="alert">{authMessage(loadError)}</p>
+              <Link className="account-secondary" to="/login" onClick={clear}>ပြန်လည်ဝင်ရောက်မယ်</Link>
+            </div>
+          ) : loadError ? (
             <div>
               <p role="alert">မြို့နဲ့ မြို့နယ် စာရင်း ဖတ်မရပါ။</p>
               <button className="account-secondary" type="button" onClick={() => {
-                setFailed(false)
+                setLoadError(null)
                 setLoadAttempt((count) => count + 1)
               }}>ပြန်ဖတ်မယ်</button>
             </div>
@@ -152,13 +172,13 @@ export default function CheckoutAddressPage({ onClose, onSaved }: {
         <div className="checkout-bottom-bar checkout-address-page__actions">
           <button className="checkout-bottom-bar__back" type="button" disabled={pending} onClick={cancel}>မလုပ်တော့ပါ</button>
           <button className="checkout-bottom-bar__primary" type="submit" disabled={pending || !cities.length}>
-            {pending ? 'ထည့်သွင်းနေပါတယ်…' : 'လိပ်စာအသစ် ထည့်မယ်'}
+            {pending ? 'သိမ်းနေပါတယ်…' : savedAddress ? 'သိမ်းမယ်' : title}
           </button>
         </div>
       </form>
       {confirmCancel && (
         <div className="checkout-address-page__confirm">
-          <p>လိပ်စာအသစ် ထည့်တာကို ရပ်တန့်မလား။</p>
+          <p>{savedAddress ? 'လိပ်စာ ပြင်တာကို ရပ်တန့်မလား။' : 'လိပ်စာအသစ် ထည့်တာကို ရပ်တန့်မလား။'}</p>
           <div className="checkout-bottom-bar checkout-address-page__actions">
             <button ref={resumeButton} className="checkout-bottom-bar__back" type="button" onClick={cancel}>ဆက်လုပ်မယ်</button>
             <button className="checkout-bottom-bar__primary" type="button" onClick={onClose}>ရပ်တန့်မယ်</button>

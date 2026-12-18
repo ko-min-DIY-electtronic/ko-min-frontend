@@ -127,3 +127,44 @@
   color: var(--store-muted);
   font-size: 0.875rem;
 }
+
+@media (max-width: 43.75rem) {
+  .category-page > .store-tab-header {
+    margin-block-end: 0.625rem;
+  }
+
+  .category-page:not(.collection-page) .category-search {
+    margin-block-end: 0.625rem;
+    padding-inline: 0.25rem;
+  }
+
+  .category-page:not(.collection-page) .category-search__field input {
+    min-height: 3.625rem;
+    font-size: 0.9375rem;
+  }
+
+  .category-page:not(.collection-page) .category-search p {
+    margin-block-start: 0.25rem;
+    color: #737373;
+    font-size: 0.5625rem;
+    line-height: 1rem;
+  }
+
+  .category-directory li {
+    border-color: #ededed;
+  }
+
+  .category-directory__row {
+    min-height: 4.8125rem;
+    padding: 0.8125rem 1rem 0.8125rem 0.5rem;
+  }
+
+  .category-directory__info {
+    gap: 0.25rem;
+  }
+
+  .category-directory__info strong {
+    font-size: 1rem;
+    font-weight: 650;
+  }
+}

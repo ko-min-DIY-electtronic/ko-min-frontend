@@ -20,7 +20,7 @@ export type ShoppingAction =
   | { type: 'set-cart-item'; item: CartItem }
   | { type: 'quantity'; id: string; change: -1 | 1 }
   | { type: 'checkout-cart'; items: Pick<CartItem, 'id' | 'quantity'>[] }
-  | { type: 'remove-cart' | 'remove-favorite' | 'move-to-cart'; id: string }
+  | { type: 'remove-favorite' | 'move-to-cart'; id: string }
 
 export const shoppingStorageVersion = 1
 
@@ -31,10 +31,12 @@ export function shoppingItem({ id, name, brand, price, image }: ShoppingItem): S
 }
 
 function changeQuantity(cart: CartItem[], id: string, change: -1 | 1): CartItem[] {
-  return cart.map((item) => item.id === id
-    ? { ...item, quantity: Math.max(1, Math.min(item.stockLimit ?? Number.MAX_SAFE_INTEGER, item.quantity + change)) }
-    : item,
-  )
+  return cart.flatMap((item) => {
+    if (item.id !== id) return [item]
+
+    const quantity = Math.min(item.stockLimit ?? Number.MAX_SAFE_INTEGER, item.quantity + change)
+    return quantity > 0 ? [{ ...item, quantity }] : []
+  })
 }
 
 function addItem(cart: CartItem[], item: ShoppingItem): CartItem[] {
@@ -57,8 +59,6 @@ export function applyShoppingAction(data: ShoppingData, action: ShoppingAction):
     }
     case 'quantity':
       return { ...data, cart: changeQuantity(data.cart, action.id, action.change) }
-    case 'remove-cart':
-      return { ...data, cart: data.cart.filter(({ id }) => id !== action.id) }
     case 'checkout-cart': {
       const checkedOut = new Map(action.items.map(({ id, quantity }) => [id, quantity]))
       return {

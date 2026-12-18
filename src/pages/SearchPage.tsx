@@ -57,36 +57,42 @@ export default function SearchPage() {
 
   return (
     <section className="search-page search-page--form">
-      <header className="search-page__header"><PageHeading title="ပစ္စည်း တွေရှာမယ်" /></header>
+      <header className="store-tab-header search-page__header"><PageHeading title="ပစ္စည်း တွေရှာမယ်" /></header>
       <form className="search-form" role="search" onSubmit={submit}>
         <div className="search-form__fields">
           <div className="search-form__field">
             <label htmlFor="search-product-name">
-              <svg aria-hidden="true" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">
-                <path d="M4 8h16v12H4zM3 4h18v4H3zM9 12h6" />
+              <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="currentColor">
+                <path fillRule="evenodd" d="M3 4h18v5H3zm1.5 6h15v9.5a1 1 0 0 1-1 1h-13a1 1 0 0 1-1-1zm5 3v1.5h5V13z" />
               </svg>
               ပစ္စည်းနာမည်
             </label>
             <input id="search-product-name" type="search" value={name}
               aria-describedby={invalid ? 'search-form-error' : undefined}
-              placeholder="ဥပမာ ပစ္စည်းအမည် (သို့) စကားလုံး"
+              placeholder="ဥပမာ ပစ္စည်း အမျိုးအစားရဲ့ နာမည် (သို့) စကားလုံး"
               onChange={(event) => changeField('name', event.target.value)} />
           </div>
           <div className="search-form__field">
             <label htmlFor="search-product-category">
-              <svg aria-hidden="true" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">
+              <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="currentColor">
                 <path d="m7 3 4 7H3zM3 14h7v7H3z" /><circle cx="17" cy="17" r="3.5" />
               </svg>
               ပစ္စည်းအမျိုးအစား
             </label>
-            <select id="search-product-category" value={category}
-              aria-describedby={invalid ? 'search-form-error' : undefined}
-              onChange={(event) => changeField('in', event.target.value)}>
-              <option value="">အမျိုးအစား ရွေးပါ (အားလုံး)</option>
-              {[...categories].sort((left, right) => left.slug.localeCompare(right.slug)).map(({ slug }) => (
-                <option key={slug} value={slug}>{slug}</option>
-              ))}
-            </select>
+            <div className="search-form__select">
+              <select id="search-product-category" value={category}
+                aria-describedby={invalid ? 'search-form-error' : undefined}
+                onChange={(event) => changeField('in', event.target.value)}>
+                <option value="">ရှာလိုတဲ့ ပစ္စည်းအမျိုးအစားကို ရွေးချယ်ပါ</option>
+                {[...categories].sort((left, right) => left.slug.localeCompare(right.slug)).map(({ slug }) => (
+                  <option key={slug} value={slug}>{slug}</option>
+                ))}
+              </select>
+              <svg aria-hidden="true" width="16" height="16" viewBox="0 0 20 20" fill="none"
+                stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
+                <path d="m4 7 6 6 6-6" />
+              </svg>
+            </div>
           </div>
           {invalid && <p id="search-form-error" className="search-form__error" role="alert">
             ရှာဖွေလိုသည့် အမည်ကို ရိုက်ပါ သို့မဟုတ် အမျိုးအစား ရွေးပါ

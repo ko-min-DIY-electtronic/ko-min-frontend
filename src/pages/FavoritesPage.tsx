@@ -13,7 +13,7 @@ export default function FavoritesPage() {
   return (
     <section className="shopping-page">
       <header className="shopping-page__header shopping-page__header--back">
-        <Link className="collection-page__back" to="/profile" aria-label="မိမိအကောင့်သို့ ပြန်မယ်">
+        <Link className="collection-page__back" to="/cart" aria-label="စျေးခြင်းသို့ ပြန်မယ်">
           <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
             <path d="M19 12H5m7 7-7-7 7-7" />
           </svg>

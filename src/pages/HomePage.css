@@ -3,14 +3,16 @@
   gap: clamp(1.5rem, 4vw, 2.5rem);
 }
 
-.home-page__title {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  margin: -1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
+@media (width > 43.75rem) {
+  .home-page__header {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
 }
 
 .home-search {
@@ -41,6 +43,10 @@
   text-align: center;
 }
 
+.home-promotions {
+  display: contents;
+}
+
 .home-banner {
   position: relative;
   min-width: 0;
@@ -56,15 +62,23 @@
   scrollbar-width: none;
 }
 
+.home-banner__track::-webkit-scrollbar {
+  display: none;
+}
+
 .home-banner__slide {
+  display: grid;
+  flex: 0 0 100%;
+  min-width: 0;
+  scroll-snap-align: start;
+}
+
+.home-banner__card {
   position: relative;
   display: grid;
   align-items: end;
-  flex: 0 0 100%;
-  min-width: 0;
   min-height: clamp(15rem, 41vw, 26rem);
   overflow: hidden;
-  scroll-snap-align: start;
 }
 
 .home-banner__copy {
@@ -176,6 +190,14 @@
   list-style: none;
 }
 
+.home-categories__rail {
+  scrollbar-width: none;
+}
+
+.home-categories__rail::-webkit-scrollbar {
+  display: none;
+}
+
 .home-categories__rail a {
   display: grid;
   place-items: center;
@@ -210,9 +232,136 @@
 }
 
 @media (max-width: 43.75rem) {
-  .home-banner,
-  .home-categories {
+  .home-page__header {
+    margin-block-end: -0.875rem;
+  }
+
+  .home-search {
+    margin-block-end: -1rem;
+    padding-inline: 0.25rem;
+  }
+
+  .home-search__link {
+    min-height: 3.625rem;
+  }
+
+  .home-search p {
+    color: #737373;
+    font-size: clamp(0.5625rem, 2.35vw, 0.625rem);
+  }
+
+  .home-promotions {
+    display: block;
+    min-width: 0;
     margin-inline-start: calc(-1 * max(var(--store-gutter), env(safe-area-inset-left)));
     margin-inline-end: calc(-1 * max(var(--store-gutter), env(safe-area-inset-right)));
+    background: var(--store-primary);
+  }
+
+  .home-banner {
+    padding-block-start: 1.25rem;
+  }
+
+  .home-banner__card {
+    isolation: isolate;
+    align-items: center;
+    min-height: 13.5rem;
+    margin-inline: max(0.625rem, env(safe-area-inset-left)) max(0.625rem, env(safe-area-inset-right));
+    padding: 1.25rem 1.5rem;
+    border-radius: 1rem;
+  }
+
+  .home-banner__card::after {
+    position: absolute;
+    z-index: 0;
+    inset: 0;
+    background: rgb(0 0 0 / 40%);
+    pointer-events: none;
+    content: '';
+  }
+
+  .home-banner__copy {
+    z-index: 1;
+    max-width: 80%;
+    padding: 0;
+    background: transparent;
+    text-shadow: 0 1px 2px rgb(0 0 0 / 55%);
+  }
+
+  .home-banner__copy h2 {
+    font-size: 1.25rem;
+    font-weight: 600;
+    line-height: 1.45;
+  }
+
+  .home-banner__copy p {
+    margin-block-start: 0.5rem;
+    font-size: 0.875rem;
+  }
+
+  .home-banner__action {
+    min-width: 6.25rem;
+    min-height: 2.375rem;
+    margin-block-start: 1.25rem;
+    padding: 0.375rem 0.75rem;
+    border: 0;
+    box-shadow: 0 2px 4px rgb(0 0 0 / 20%);
+    font-size: 0.6875rem;
+    text-shadow: none;
+  }
+
+  .home-banner__controls {
+    margin-block-start: 0.25rem;
+    padding-block-end: 0.125rem;
+  }
+
+  .home-banner__controls button {
+    width: 0.9375rem;
+  }
+
+  .home-banner__controls button[aria-current] {
+    width: 1.5rem;
+  }
+
+  .home-banner__controls button span {
+    width: 0.375rem;
+    height: 0.375rem;
+    border: 0;
+    background: rgb(255 255 255 / 30%);
+  }
+
+  .home-banner__controls button[aria-current] span {
+    width: 1.25rem;
+    background: #fff;
+  }
+
+  .home-categories {
+    padding: 1rem 0 1.25rem;
+  }
+
+  .home-categories .home-section__header {
+    margin-block-end: 1rem;
+    padding-inline: max(1.25rem, env(safe-area-inset-left)) max(1.25rem, env(safe-area-inset-right));
+  }
+
+  .home-categories .home-section__header h2 {
+    font-weight: 500;
+  }
+
+  .home-categories .home-section__more {
+    padding-inline: clamp(0.75rem, 3.75vw, 1.125rem);
+    font-weight: 500;
+  }
+
+  .home-categories__rail {
+    padding-inline: max(1.25rem, env(safe-area-inset-left)) max(1.25rem, env(safe-area-inset-right));
+    scroll-padding-inline: max(1.25rem, env(safe-area-inset-left)) max(1.25rem, env(safe-area-inset-right));
+  }
+
+  .home-categories__rail a {
+    min-width: 7.875rem;
+    min-height: 3.875rem;
+    padding-inline: 1.5rem;
+    font-size: 0.875rem;
   }
 }

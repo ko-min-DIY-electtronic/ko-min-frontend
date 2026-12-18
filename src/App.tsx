@@ -31,6 +31,7 @@ function StoreLayout() {
   const { pathname, key } = useLocation()
   const navigationType = useNavigationType()
   const previousPathname = useRef(pathname)
+  const storeTab = ['/', '/collection', '/search', '/cart', '/profile'].includes(pathname.replace(/\/$/, '') || '/')
   const standalonePage = ['/search-results', '/checkout', '/checkout/add-address', '/terms-and-conditions', '/account-detail', '/address', '/order-history', '/chat', '/favorites', '/new-arrivals'].includes(pathname)
     || ['/product/:productCode', '/address/:addressId', '/order-detail/:orderId', '/banner/:id', '/section/:tag'].some((pattern) => matchPath(pattern, pathname))
   const main = useRef<HTMLElement>(null)
@@ -78,7 +79,7 @@ function StoreLayout() {
     <>
       <a className="skip-link" href="#main-content">အကြောင်းအရာသို့ သွားမယ်</a>
       <header className="store-header" data-nav-hidden={navHidden || undefined} data-standalone-page={standalonePage || undefined}
-        data-account-tab={pathname === '/profile' || pathname === '/cart' || undefined}>
+        data-store-tab={storeTab || undefined}>
         <div className="store-header__inner">
           <Link className="store-brand" to="/" aria-label="ကိုမင်း D.I.Y ပင်မ">
             <img src={logo} width="36" height="36" alt="" />
