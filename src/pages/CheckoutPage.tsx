@@ -67,6 +67,10 @@ function readPaymentHref(key: string | null, attempt: OrderAttempt): string | nu
   }
 }
 
+function isWaitingPaymentTab(tab: Window | null): tab is Window {
+  try { return !!tab && !tab.closed && tab.location.href === 'about:blank' } catch { return false }
+}
+
 const orderRejectedBeforeCreation = new Set([
   'checkout-orders-disabled', 'session-required', 'address-unavailable', 'invalid-input',
   'delivery-unavailable', 'checkout-stock-unavailable', 'checkout-weight-unavailable',
@@ -205,7 +209,8 @@ function CheckoutReview({ delivery, items, payment, submitting, onChangePayment,
             <dd>{cash ? 'ငွေသား' : <img src={import.meta.env.BASE_URL + 'kpay.png'} width="32" height="32" alt="KBZPay" />}</dd>
           </div>
         </dl>
-        <p className="checkout-payment__note">{!cash && quote?.kbzpayOrdersEnabled ? 'KBZPay ဖြင့် ငွေချေရမည့် အော်ဒါ' : 'စမ်းသပ် အော်ဒါ'}</p>
+        <p className="checkout-payment__note">{!cash && quote?.kbzpayOrdersEnabled
+          ? 'KBZPay ဖြင့် ငွေချေရမည့် အော်ဒါ' : 'စမ်းသပ် အော်ဒါ။ KBZPay ငွေချေမှု မဖွင့်ရသေးပါ။'}</p>
       </section>
     </>
   )
@@ -255,7 +260,6 @@ function CheckoutFlow() {
   const orderKey = session ? 'komin-kbzpay-order:' + session.user.id : null
   const [orderAttempt, setOrderAttempt] = useState(() => readOrderAttempt(orderKey))
   const [paymentHref, setPaymentHref] = useState(() => readPaymentHref(orderKey, orderAttempt))
-  const handoff = useRef<string | null>(null)
   const [draft, setDraft] = useState<Partial<DeliveryDetails>>({})
   const [errors, setErrors] = useState<DeliveryErrors>({})
   const [submissionError, setSubmissionError] = useState('')
@@ -289,14 +293,6 @@ function CheckoutFlow() {
   }
 
   useEffect(() => () => attempt.current?.abort(), [])
-
-  useEffect(() => {
-    const url = handoff.current
-    if (!orderAttempt || orderAttempt === 'submitting' || !url) return
-    // Navigate only after the pending screen has rendered, so Back can resume it.
-    handoff.current = null
-    try { window.location.assign(url) } catch { /* The pending screen still has a payment link. */ }
-  }, [orderAttempt])
 
   useEffect(() => {
     if (order) confirmation.current?.focus()
@@ -372,6 +368,16 @@ function CheckoutFlow() {
           setSubmissionError('Browser storage မရနိုင်သဖြင့် အော်ဒါတင်၍ မရပါ။')
           return
         }
+        // Reserve the tab during the click. Opening it after the API response may be blocked.
+        let paymentTab: Window | null = null
+        try {
+          paymentTab = window.open('about:blank', '_blank')
+          if (paymentTab) {
+            paymentTab.opener = null
+            paymentTab.document.title = 'KBZPay'
+            if (paymentTab.document.body) paymentTab.document.body.textContent = 'KBZPay ငွေချေမှု ပြင်ဆင်နေပါတယ်…'
+          }
+        } catch { /* A blocked tab does not stop order creation. */ }
         try {
           const { order } = await customerRequest<{ order: PendingKbzpayOrder & { paymentUrl: string } }>('checkout-order', {
             body: { addressId: shippingAddress.id, items: quoteItems,
@@ -386,9 +392,14 @@ function CheckoutFlow() {
             if (paymentUrl) sessionStorage.setItem(orderKey, JSON.stringify({ orderId: order.orderId, url: paymentUrl }))
           } catch { /* The pending marker still guards against submitting again. */ }
           if (!controller.signal.aborted) {
-            handoff.current = paymentUrl
             setPaymentHref(paymentUrl)
             setOrderAttempt(pending)
+            if (paymentUrl && isWaitingPaymentTab(paymentTab)) {
+              try {
+                paymentTab.location.replace(paymentUrl)
+                paymentTab = null
+              } catch { /* The pending screen still has a payment link. */ }
+            }
           }
         } catch (failure) {
           if (controller.signal.aborted) return
@@ -399,6 +410,8 @@ function CheckoutFlow() {
           } else {
             setOrderAttempt('submitting')
           }
+        } finally {
+          if (isWaitingPaymentTab(paymentTab)) paymentTab.close()
         }
         return
       }

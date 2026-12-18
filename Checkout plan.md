@@ -143,14 +143,21 @@ Step 1 ၏ `လိပ်စာ ထည့်မယ်` မှ `/checkout/add-addr
 
 - Web server က session ပိုင်တဲ့ address၊ stock ID၊ လက်ရှိ retail/discount/wholesale ဈေး၊ delivery zone နဲ့ ပို့ဆောင်ခတို့ကို ပြန်စစ်တွက်ပြီး PDF payload အတိုင်း `POST /order` ပို့သည်။ Review မှာပြခဲ့တဲ့ ကျသင့်ငွေ သို့မဟုတ် ပို့ဆောင်ခ ပြောင်းလျှင် order မတင်ဘဲ quote ပြန်ယူခိုင်းသည်။
 - `201` နှင့် KBZPay precreate အောင်မြင်လျှင် pending order ID ကို သိမ်းပြီး signed payment URL ကို ထို tab အတွက် သိမ်းသည်။ Order ရလဒ် မသေချာလျှင် အလိုအလျောက် ပြန်မပို့ဘဲ Order History ကို စစ်ခိုင်းသည်။
-- **Deployment စစ်ဆေးမှု** — Live matcher သည် auth မရှိလျှင် `401`၊ `/version` သည် `404`၊ `/switches` သည် `200` ပြန်သည်။ ဒီ read-only responses ဖြင့် deployed order က ၁ kg သို့မဟုတ် ၀.၅ kg အဆင့်သုံးကြောင်း မဆုံးဖြတ်နိုင်သေးပါ။ Live `POST /order` ပိတ်ထားပြီး `KOMIN_KBZPAY_ORDER_ENABLED=true` ကို local test API သို့မဟုတ် PDF contract အတည်ပြုပြီးသော deployment အတွက်သာ သုံးရန်။
+- **Deployment စစ်ဆေးမှု** — Live matcher သည် auth မရှိလျှင် `401`၊ `/version` သည် `404`၊ `/switches` သည် `200` ပြန်သည်။ ဒီ read-only responses ဖြင့် deployed order က ၁ kg သို့မဟုတ် ၀.၅ kg အဆင့်သုံးကြောင်း မဆုံးဖြတ်နိုင်သေးပါ။ Live order flag ၏ default သည် `false` ဖြစ်ပြီး deploy မှာ ဖွင့်ရန် အောက်က Senior review အပိုင်းကို ကြည့်ပါ။
 - **Local QA** — ၃.၂ kg ဝန်ပိုကြေးနှင့် PDF payload၊ ကျသင့်ငွေပြောင်းလဲမှု၊ double-click၊ reload ပြီး pending ဆက်ရှိခြင်း၊ မသေချာသော `503` နှင့် cart ဆက်ရှိခြင်းကို browser ဖြင့် စစ်ပြီး။
 
 ### KBZPay Web integration — အဆင့် ၃၊ Browser redirect
 
-- အော်ဒါဖန်တီးပြီးလျှင် PDF ထဲက KBZPay HTTPS payment URL သို့ browser tab တစ်ခုတည်းမှာ သွားသည်။ API URL ကို သုံးလို့မရလျှင် backend မှ ထုတ်ပေးသော signed fields ဖြင့် `komindiystore.com/kpay-redirect` ကို သုံးသည်။ လက်ခံထားသော HTTPS host နှင့် path ကို server နဲ့ browser နှစ်ဖက်စလုံး စစ်သည်။
-- Browser Back သို့မဟုတ် checkout reload လုပ်လျှင် pending order နှင့် `KBZPay ဖြင့် ဆက်ငွေချေမယ်` link ကို ပြသည်။ Order အသစ် ထပ်မတင်ပါ။
+- `အော်ဒါ တင်မယ်` click လုပ်လျှင် payment အတွက် tab အသစ် ဖွင့်ထားပြီး `POST /order` အောင်မြင်မှ PDF ထဲက KBZPay HTTPS URL ကို ထို tab မှာ ဖွင့်သည်။ API URL ကို သုံးလို့မရလျှင် backend မှ ထုတ်ပေးသော signed fields ဖြင့် `komindiystore.com/kpay-redirect` ကို သုံးသည်။ လက်ခံထားသော HTTPS host နှင့် path ကို server နဲ့ browser နှစ်ဖက်စလုံး စစ်သည်။
+- မူလ checkout tab မှာ pending order နှင့် `KBZPay ဖြင့် ဆက်ငွေချေမယ်` link ပြသည်။ Browser က auto tab ကို ပိတ်ထားလျှင် ထို link ဖြင့် tab အသစ်မှာ ဆက်ငွေချေနိုင်ပြီး order ထပ်မတင်ပါ။
 - **Local QA** — Direct URL၊ signed redirect၊ Back/reload၊ resume link၊ လက်မခံသော host နှင့် မသေချာသော order response တို့ကို local test API နှင့် browser ဖြင့် စစ်ပြီး။ Payment pages ကို browser test ထဲမှာ mock လုပ်ထားသည်။
+- **New-tab QA** — Local test API မှ order တစ်ခုပဲ ဖန်တီးပြီး payment tab သီးသန့်ဖွင့်ခြင်း၊ မူလ checkout tab ကျန်ခြင်း၊ popup ပိတ်ထားလျှင် order ထပ်မတင်ဘဲ manual link ဖြင့် ဖွင့်ခြင်းနှင့် paid/cancelled cart အခြေအနေတို့ကို စစ်ပြီး။ Live order flag ပိတ်ထားသည့် run တွင် စမ်းသပ် အော်ဒါပဲ ပြသည်။
+
+### Senior review — Step 4 live order နှင့် deploy config
+
+1. Deploy မှာ storefront နဲ့ same-origin `/api/customer-auth/*` handler ကို HTTPS ဖြင့် တွဲထားပါ။ **Web server runtime** မှာ `KOMIN_KBZPAY_ORDER_ENABLED=true` နှင့် သုံးမည့် `VITE_API_BASE_URL=https://api.komindiystore.com/api/v1` ကို သတ်မှတ်ပြီး restart သို့မဟုတ် redeploy လုပ်ပါ။ Developer စက်ရဲ့ `.env.local` setting က deploy ဆီ မရောက်ပါ။ Live API ၏ ဝန်ပိုကြေးစည်းမျဉ်းကို deploy စစ်ဆေးချိန်တွင် အတည်ပြုရန် ကျန်သည်။
+2. Login ဝင်ပြီး Step 4 မှာ `အော်ဒါ တင်မယ်` ကို တစ်ကြိမ်နှိပ်ပါ။ Browser မှ `POST /api/customer-auth/checkout-order` ခေါ်ပြီး web server က လိပ်စာ၊ stock၊ ဈေးနှုန်းနဲ့ ပို့ဆောင်ခ ပြန်စစ်ကာ live `POST /api/v1/order` ဆီ ပို့သည်။ `201` ပြန်လာပြီး KBZPay precreate အောင်မြင်လျှင် `orderId` သိမ်းပြီး KBZPay link ကို tab အသစ်မှာ ဖွင့်သည်။ Popup ပိတ်ထားလျှင် မူလ tab မှ `KBZPay ဖြင့် ဆက်ငွေချေမယ်` ကိုသုံးနိုင်သည်။
+3. ငွေမချေသေးဘဲ မူလ checkout tab ၏ Network မှ `GET /api/customer-auth/orders/{orderId}` response ထဲက `order.status` ကို စစ်ပါ။ Web server က `GET /api/v1/order/{orderId}` ဆီ ဆက်ခေါ်ပြီး backend အတည်ပြုချက် မရမချင်း `pending` ဖြစ်သင့်သည်။ Review အတွက် production order တင်ခြင်းနှင့် ငွေချေခြင်းကို ဒီမှတ်တမ်းရေးချိန်တွင် မလုပ်ထားသေးပါ။
 
 ### KBZPay Web integration — အဆင့် ၄၊ Payment status နှင့် cart
 
@@ -160,7 +167,7 @@ Step 1 ၏ `လိပ်စာ ထည့်မယ်` မှ `/checkout/add-addr
 
 ### KBZPay Web integration — အဆင့် ၅၊ Local end-to-end QA နှင့် Staging
 
-- **Staging — Blocked (2026-12-18)**။ Repo config တွင် production API ပဲ တွေ့ရပြီး GitHub deployment metadata တွင် staging record မတွေ့ပါ။ Staging API၊ storefront return URL နဲ့ KBZPay sandbox test access လိုသည်။ Production order သို့မဟုတ် payment မတင်ရသေးဘဲ live order flag ကို ပိတ်ထားသည်။
+- **Staging — Blocked (2026-12-18)**။ Repo config တွင် production API ပဲ တွေ့ရပြီး GitHub deployment metadata တွင် staging record မတွေ့ပါ။ Staging API၊ storefront return URL နဲ့ KBZPay sandbox test access လိုသည်။ Production order သို့မဟုတ် payment ကို staging QA အဖြစ် မတင်ထားပါ။
 - **ဝန်ပိုကြေး စစ်ရန်**။ ၂ kg သည် အခြေခံပို့ဆောင်ခ ပဲကျရမည်။ ၃.၂ kg နှင့် အခြေခံပို့ဆောင်ခ ၂,၅၀၀ ကျပ်၊ ဝန်ပိုနှုန်း ၅၀၀ ကျပ် ဖြစ်လျှင် ၁ kg စည်းမျဉ်းတွင် ပို့ဆောင်ခ ၃,၅၀၀ ကျပ်၊ ၀.၅ kg စည်းမျဉ်းတွင် ၄,၀၀၀ ကျပ် ကျမည်။ Staging backend က ကိုယ်တိုင်တွက်သော quote သို့မဟုတ် deployed code/config ဖြင့် စည်းမျဉ်းကို အတည်ပြုရန်။ `POST /order` response က request ထဲက `finalAmount` ကိုပဲ ပြန်ပေးလျှင် စည်းမျဉ်းအတွက် သီးခြားအထောက်အထား မဖြစ်ပါ။
 - **E2E စစ်ရန်**။ Staging test account ဖြင့် လိပ်စာရွေး → Step 2/4 ကျသင့်ငွေ တိုက်စစ် → order တစ်ခု တင် → KBZPay sandbox ငွေချေ → staging `/kpay-success` သို့ ပြန် → မူလ order ID ၏ Order Detail ကို စစ်ရန်။ Pending အချိန် cart ဆက်ရှိပြီး backend အတည်ပြုပြီးမှ ဝယ်ထားသော အရေအတွက် တစ်ကြိမ်သာ နုတ်ရမည်။ Sandbox မအောင်မြင်/ပယ်ဖျက် case တွင် cart မပြောင်းရပါ။
 - **Local preflight — Pass**။ လက်ရှိ `development` working tree မှာ lint၊ typecheck၊ build နှင့် 390px Chrome local fixture တို့ အောင်သည်။ Direct/ fallback redirect နှစ်မျိုး၊ mock Order Detail `pending → confirmed`၊ paid cart တစ်ကြိမ်သာ နုတ်ခြင်း၊ cancelled cart ကျန်ခြင်းတို့ကို စစ်ပြီး။ Mock payment page နှင့် local API အသုံးပြုထားသဖြင့် staging charge သို့မဟုတ် deployed ဝန်ပိုကြေးစည်းမျဉ်းကို အတည်မပြုပါ။

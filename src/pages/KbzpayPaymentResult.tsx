@@ -146,7 +146,7 @@ export default function KbzpayPaymentResult({ pending, orderKey, paymentHref }: 
         {result === 'paid-cart-pending' && <p role="status">ငွေချေပြီးပါပြီ။ စျေးခြင်းကို update လုပ်မရသေးလို့ ပြန်စစ်ပေးပါ။</p>}
         {result === 'cancelled' && <p role="status">စျေးခြင်းထဲက ပစ္စည်းတွေကို ဆက်ဝယ်နိုင်ပါတယ်။</p>}
         {awaiting && paymentHref && (
-          <a className="store-button checkout-action" href={paymentHref} referrerPolicy="no-referrer">KBZPay ဖြင့် ဆက်ငွေချေမယ်</a>
+          <a className="store-button checkout-action" href={paymentHref} target="_blank" rel="noopener noreferrer">KBZPay ဖြင့် ဆက်ငွေချေမယ်</a>
         )}
         {awaiting && !paymentHref && <p role="status">ဒီ tab မှာ KBZPay link မရနိုင်ပါ။ အမှာစာ အခြေအနေကို ဆက်စစ်နိုင်ပါတယ်။</p>}
         {retry && (
