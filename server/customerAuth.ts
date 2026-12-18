@@ -1,16 +1,12 @@
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { Plugin } from 'vite'
+import { kbzpayRedirectFields, trustedKbzpayPaymentUrl } from '../src/utils/kbzpayUrl.ts'
 
 const prefix = '/api/customer-auth/'
 const cookieName = '__Host-komin-customer'
 const postFields = {
   login: ['phoneNumber', 'password'],
-  'otp-signup': ['userName', 'phoneNumber', 'password'],
-  'verify-otp': ['phoneNumber', 'otpCode'],
-  'resend-otp': ['phoneNumber'],
-  'forgot-password': ['phoneNumber'],
-  'resend-reset-otp': ['phoneNumber'],
-  'reset-password': ['phoneNumber', 'otpCode', 'newPassword'],
+  signup: ['userName', 'phoneNumber', 'password', 'confirmPassword'],
 } as const
 
 type AuthAction = keyof typeof postFields
@@ -18,7 +14,7 @@ type AccountAction = 'profile-name' | 'shipping-address' | 'delete-address' | 'p
   | 'phone-change/resend' | 'phone-change/verify' | 'password-change'
 type RecordValue = Record<string, unknown>
 type ShippingAddress = { id: string; note: string; address: string; township: string; city: string }
-type Session = { user: { name: string; phoneNumber: string }; addresses: ShippingAddress[]; expiresAt: number }
+type Session = { user: { id: string; name: string; phoneNumber: string }; addresses: ShippingAddress[]; expiresAt: number }
 
 function record(value: unknown): RecordValue | null {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -86,10 +82,11 @@ function ownedAddress(value: unknown, userId: string): ShippingAddress | null {
 function customerProfile(
   profile: RecordValue | null, expiresAt: number, addresses: ShippingAddress[] = [],
 ): Session | null {
-  if (profile?.role !== 'user' || profile.isVerified !== true || profile.isBanned === true
+  // Direct signup does not verify the phone. The backend authenticates the token before this runs.
+  if (profile?.role !== 'user' || profile.isBanned === true || typeof profile._id !== 'string'
     || typeof profile.userName !== 'string' || typeof profile.phoneNumber !== 'string') return null
 
-  return { user: { name: profile.userName, phoneNumber: profile.phoneNumber }, addresses, expiresAt }
+  return { user: { id: profile._id, name: profile.userName, phoneNumber: profile.phoneNumber }, addresses, expiresAt }
 }
 
 function isLoopback(host: string) {
@@ -136,28 +133,44 @@ function authBody(body: RecordValue | null, action: AuthAction) {
   }
 
   if (!/^\+?\d{7,15}$/.test(result.phoneNumber)) return null
-  if ('otpCode' in result && !/^\d+$/.test(result.otpCode)) return null
-  if (action === 'otp-signup' && (!result.userName.trim() || result.password.length < 6)) return null
-  if (action === 'reset-password' && result.newPassword.length < 6) return null
+  if (action === 'signup') {
+    result.userName = result.userName.trim()
+    if (!result.userName || result.password.length < 6 || result.password !== result.confirmPassword) return null
+  }
 
   return result
 }
 
 function failureCode(action: AuthAction, status: number, payload: RecordValue | null) {
-  const message = typeof payload?.message === 'string' ? payload.message.toLowerCase() : ''
   if (status === 429) return 'rate-limited'
-  if (/no active|not found or.*expired|otp (?:has |session )?expired|session not found or expired/.test(message)) {
-    return 'expired-code'
+  if (status === 400 || status === 422) {
+    const message = trimField(payload?.message)
+    if (/invalid (?:myanmar )?phone\s*number/i.test(message)) return 'invalid-phone-format'
+    if (action === 'signup' && /phone\s*number/i.test(message) && /already (?:in use|registered|exists)|duplicate key/i.test(message)) {
+      return 'account-exists'
+    }
+    if (action === 'signup' && /^invalid input data:|^missing required fields/i.test(message)) return 'invalid-input'
   }
-  if (message.includes('already active')) return 'active-code'
-  if (message.includes('invalid otp')) return 'invalid-code'
+  if (action === 'signup' && status === 409) return 'account-exists'
   if (action === 'login' && [400, 401, 403].includes(status)) return 'invalid-credentials'
   return status >= 500 ? 'unavailable' : 'request-failed'
 }
 
-export function customerAuthPlugin(configuredBase: string | undefined): Plugin {
+export function customerAuthPlugin(
+  configuredBase: string | undefined,
+  kbzpayOrdersEnabled = false,
+  localDeliveryWeightStep?: string,
+): Plugin {
   const apiBase = configuredBase?.trim().replace(/\/+$/, '')
+  if (localDeliveryWeightStep && localDeliveryWeightStep !== '1' && localDeliveryWeightStep !== '0.5') {
+    throw new Error('KOMIN_LOCAL_DELIVERY_WEIGHT_STEP_KG must be 1 or 0.5')
+  }
+  if (localDeliveryWeightStep === '0.5' && (!apiBase || !isLoopback(new URL(apiBase).hostname))) {
+    throw new Error('The half-kilo test rule requires a loopback Komin API URL')
+  }
+  const deliveryWeightStepKg = localDeliveryWeightStep === '0.5' ? 0.5 : 1
   const accountWrites = new Map<string, Promise<void>>()
+  const submittingOrders = new Set<string>()
 
   async function upstream(path: string, init: RequestInit = {}) {
     if (!apiBase) throw new Error('Missing Komin API URL')
@@ -405,6 +418,177 @@ export function customerAuthPlugin(configuredBase: string | undefined): Plugin {
     return typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : null
   }
 
+  async function deliveryCheckout(req: IncomingMessage, res: ServerResponse, submit: boolean) {
+    if (submit && !kbzpayOrdersEnabled) {
+      json(res, 503, { code: 'checkout-orders-disabled' })
+      return
+    }
+    const token = tokenFrom(req)
+    const session = token ? await sessionFor(token) : null
+    if (!session) {
+      json(res, 401, { code: 'session-required' })
+      return
+    }
+
+    const input = await readJson(req)
+    const address = session.addresses.find(({ id }) => id === input?.addressId)
+    if (!address) {
+      json(res, 404, { code: 'address-unavailable' })
+      return
+    }
+
+    const items = new Map<string, number>()
+    if (!Array.isArray(input?.items) || input.items.length < 1 || input.items.length > 50) {
+      json(res, 400, { code: 'invalid-input' })
+      return
+    }
+    for (const value of input.items) {
+      const item = record(value)
+      const code = trimField(item?.productCode)
+      const quantity = item?.quantity
+      if (!code || code === '.' || code === '..' || code.length > 128 || items.has(code)
+        || typeof quantity !== 'number' || !Number.isSafeInteger(quantity) || quantity < 1) {
+        json(res, 400, { code: 'invalid-input' })
+        return
+      }
+      items.set(code, quantity)
+    }
+
+    const query = new URLSearchParams({ city: address.city, township: address.township })
+    const matched = await upstream('/delivery/matcher?' + query, { headers: { Authorization: 'Bearer ' + token } })
+    const zone = record(matched.payload?.data)
+    if (matched.response.status === 404 || zone?.reachable === false) {
+      json(res, 404, { code: 'delivery-unavailable' })
+      return
+    }
+    if (matched.response.status === 401 || matched.response.status === 403) {
+      json(res, 401, { code: 'session-required' })
+      return
+    }
+    const baseDeliveryFee = nonNegativeAmount(zone?.deliveryFee)
+    const rate = nonNegativeAmount(zone?.additionalWeightCharge)
+    if (!matched.response.ok || matched.payload?.status !== 'success' || baseDeliveryFee === null || rate === null) {
+      throw new Error('Invalid Komin delivery quote')
+    }
+
+    let totalWeight = 0
+    let subTotal = 0
+    const products: { stockId: string; quantity: number }[] = []
+    const prices: { productCode: string; unitPrice: number }[] = []
+    for (const [code, quantity] of items) {
+      const { response, payload } = await upstream('/stocks/' + encodeURIComponent(code))
+      const stock = record(payload?.data)
+      if (response.status === 404 || response.ok && (stock?.onSale !== true || stock.isDeleted === true
+        || stock.productCode !== code || typeof stock.stockQuantity !== 'number' || stock.stockQuantity < quantity)) {
+        json(res, 409, { code: 'checkout-stock-unavailable' })
+        return
+      }
+      if (!response.ok || payload?.success !== true) throw new Error('Komin stock unavailable')
+      const weight = nonNegativeAmount(stock?.unitWeight)
+      const unit = trimField(stock?.weightUnit).toLowerCase()
+      if (!weight || (unit !== 'kg' && unit !== 'g')) {
+        json(res, 422, { code: 'checkout-weight-unavailable' })
+        return
+      }
+      totalWeight += (unit === 'g' ? weight / 1000 : weight) * quantity
+      const stockId = trimField(stock?._id)
+      const retail = nonNegativeAmount(stock?.retailUnitPrice)
+      if (retail === null || !/^[a-f\d]{24}$/i.test(stockId)) throw new Error('Invalid checkout stock data')
+      const discount = nonNegativeAmount(stock?.discountPercentage)
+      let unitPrice = stock?.isDiscounted === true && discount !== null && discount <= 100
+        ? Math.round(retail * (100 - discount)) / 100 : retail
+      let bestThreshold = 1
+      if (Array.isArray(stock?.wholeSale)) {
+        for (const value of stock.wholeSale) {
+          const tier = record(value)
+          const threshold = tier?.wholeSaleQuantity
+          const price = nonNegativeAmount(tier?.wholeSaleUnitPrice)
+          if (typeof threshold === 'number' && Number.isSafeInteger(threshold) && threshold >= bestThreshold
+            && quantity >= Math.max(2, threshold) && price !== null) {
+            bestThreshold = threshold
+            unitPrice = price
+          }
+        }
+      }
+      products.push({ stockId, quantity })
+      prices.push({ productCode: code, unitPrice })
+      subTotal += unitPrice * quantity
+    }
+
+    if (!Number.isFinite(totalWeight)) throw new Error('Invalid delivery weight')
+    // Normalize floating point noise at the surcharge boundary.
+    totalWeight = Number(totalWeight.toFixed(9))
+    const additionalWeightCharge = Math.ceil(Math.max(0, totalWeight - 2) / deliveryWeightStepKg) * rate
+    const delivery = {
+      totalWeight, baseDeliveryFee, additionalWeightCharge,
+      calculatedDeliveryFee: baseDeliveryFee + additionalWeightCharge,
+    }
+    subTotal = Math.round(subTotal * 100) / 100
+    const finalAmount = Math.round((subTotal + delivery.calculatedDeliveryFee) * 100) / 100
+    if (!Number.isFinite(finalAmount)) throw new Error('Invalid checkout total')
+    if (!submit) {
+      json(res, 200, { quote: { ...delivery, subTotal, finalAmount, prices, kbzpayOrdersEnabled } })
+      return
+    }
+
+    if (input?.expectedTotal !== finalAmount || input.expectedDeliveryFee !== delivery.calculatedDeliveryFee) {
+      json(res, 409, { code: 'checkout-quote-changed' })
+      return
+    }
+    const deliveryZone = trimField(zone?._id)
+    if (!/^[a-f\d]{24}$/i.test(deliveryZone) || finalAmount <= 0) {
+      json(res, 422, { code: 'invalid-input' })
+      return
+    }
+    if (submittingOrders.has(session.user.id)) {
+      json(res, 409, { code: 'checkout-order-unknown' })
+      return
+    }
+    submittingOrders.add(session.user.id)
+    try {
+      const { response, payload } = await upstream('/order', {
+        method: 'POST',
+        headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          products, address: [address.address, address.township, address.city].join(', '),
+          deliveryZone, platform: 'ecommerce', paymentMethod: 'k-pay', delivery,
+          subTotal, tax: 0, discount: 0, finalAmount, paidAmount: finalAmount,
+        }),
+      })
+      if ([400, 401, 403, 404, 422, 429].includes(response.status)) {
+        json(res, 400, { code: 'checkout-order-rejected' })
+        return
+      }
+      const data = record(payload?.data)
+      const orderId = trimField(data?.orderId)
+      const kpay = record(data?.kpay)
+      if (response.status !== 201 || payload?.success !== true || data?.status !== 'pending'
+        || !/^[a-f\d]{24}$/i.test(orderId) || data.finalAmount !== finalAmount || kpay?.result !== 'SUCCESS'
+        || !trimField(kpay.prepay_id)) throw new Error('Uncertain order response')
+
+      const paymentUrl = kbzpayPaymentUrl(kpay)
+      if (!paymentUrl) throw new Error('Missing KBZPay redirect')
+      json(res, 201, { order: { orderId, finalAmount, paymentUrl } })
+    } catch {
+      json(res, 502, { code: 'checkout-order-unknown' })
+    } finally {
+      submittingOrders.delete(session.user.id)
+    }
+  }
+
+  function kbzpayPaymentUrl(data: RecordValue) {
+    const direct = trustedKbzpayPaymentUrl(data.payment_url)
+    if (direct) return direct
+
+    const redirect = new URL('https://komindiystore.com/kpay-redirect')
+    for (const key of kbzpayRedirectFields) {
+      const value = trimField(data[key])
+      if (!value) return null
+      redirect.searchParams.set(key, value)
+    }
+    return redirect.href
+  }
+
   async function customerActivity(req: IncomingMessage, res: ServerResponse, action: string) {
     const token = tokenFrom(req)
     const claims = tokenClaims(token)
@@ -480,7 +664,14 @@ export function customerAuthPlugin(configuredBase: string | undefined): Plugin {
       const quantity = nonNegativeAmount(item?.quantity)
       return name && price !== null && quantity ? [{ name, price, quantity }] : []
     }) : []
-    json(res, 200, { order: { ...summary, address: trimField(data.address), items } })
+    const checkoutItems = Array.isArray(data.products) ? data.products.flatMap((value) => {
+      const item = record(value)
+      const id = trimField(item?.productCode)
+      const quantity = item?.quantity
+      return id && typeof quantity === 'number' && Number.isSafeInteger(quantity) && quantity > 0 ? [{ id, quantity }] : []
+    }) : []
+    json(res, 200, { order: { ...summary, address: trimField(data.address), items, checkoutItems,
+      kbzTradeStatus: trimField(data.kbz_trade_status) } })
   }
 
   async function handle(req: IncomingMessage, res: ServerResponse, action: string) {
@@ -542,6 +733,10 @@ export function customerAuthPlugin(configuredBase: string | undefined): Plugin {
       json(res, 415, { code: 'request-failed' })
       return
     }
+    if (action === 'delivery-quote' || action === 'checkout-order') {
+      await deliveryCheckout(req, res, action === 'checkout-order')
+      return
+    }
     if (action === 'chat-send') {
       await customerActivity(req, res, action)
       return
@@ -572,11 +767,12 @@ export function customerAuthPlugin(configuredBase: string | undefined): Plugin {
 
     if (!response.ok || payload?.success !== true) {
       const code = failureCode(endpoint, response.status, payload)
-      json(res, code === 'unavailable' ? 502 : response.status === 429 ? 429 : 400, { code })
+      const status = code === 'unavailable' ? 502 : code === 'rate-limited' ? 429 : code === 'account-exists' ? 409 : 400
+      json(res, status, { code })
       return
     }
 
-    if (endpoint !== 'login' && endpoint !== 'verify-otp') {
+    if (endpoint === 'signup') {
       json(res, 200, { phoneNumber: body.phoneNumber })
       return
     }
@@ -586,9 +782,7 @@ export function customerAuthPlugin(configuredBase: string | undefined): Plugin {
     const claims = tokenClaims(token)
     if (typeof token !== 'string' || !claims) throw new Error('Invalid customer token')
 
-    const session = endpoint === 'verify-otp'
-      ? customerProfile(record(data?.user), claims.expiresAt)
-      : await sessionFor(token)
+    const session = await sessionFor(token)
     if (!session) {
       json(res, 403, { code: 'inactive-customer' })
       return

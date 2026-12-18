@@ -24,7 +24,7 @@ Set `VITE_API_BASE_URL` in `.env` or `.env.local` using [.env.example](.env.exam
 
 ## Customer sessions
 
-Vite dev and preview mount the same-origin `/api/customer-auth/` handler. It forwards the customer Login, Sign Up, OTP and Password Reset requests to the configured Komin API and stores the session in a `Secure`, `HttpOnly`, `SameSite=Strict` cookie. Open `http://localhost:3000` for account testing on the development machine. Account access from another device uses HTTPS.
+Vite dev and preview mount the same-origin `/api/customer-auth/` handler. It forwards direct customer sign up and login requests to the configured Komin API and stores the login session in a `Secure`, `HttpOnly`, `SameSite=Strict` cookie. Open `http://localhost:3000` for account testing on the development machine. Account access from another device uses HTTPS.
 
 ## Hosting
 

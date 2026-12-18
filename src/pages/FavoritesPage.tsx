@@ -4,11 +4,11 @@ import FavoriteIcon from '../components/FavoriteIcon'
 import PageHeading from '../components/PageHeading'
 import ProductLink from '../components/ProductLink'
 import RemoveItemButton from '../components/RemoveItemButton'
-import { dispatchShopping, useShopping } from '../store/shoppingStore'
+import { useShopping } from '../store/shoppingStore'
 import { formatCatalogCurrency } from '../utils/currency'
 
 export default function FavoritesPage() {
-  const { favorites } = useShopping()
+  const { favorites, actions: { dispatchShopping } } = useShopping()
 
   return (
     <section className="shopping-page">

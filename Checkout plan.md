@@ -73,7 +73,7 @@ Step 1 ၏ `လိပ်စာ ထည့်မယ်` မှ `/checkout/add-addr
 
 ## ၄။ အဆင့် ၂ — ဝယ်ယူထားသော ပစ္စည်းများ (`checkout-step2.jsx` ပုံစံ · Address Confirmed ပြီး)
 
-**အခြေအနေ — ပြီးစီး**။ ပစ္စည်းအမျိုးအစားအရေအတွက်၊ တစ်မျိုးစီ၏ အရေအတွက်၊ အမည်၊ ရှိသည့် အလေးချိန်နဲ့ လက်ကားဈေးအပါအဝင် သက်ဆိုင်ရာ ပစ္စည်းစုစုပေါင်းကို ပြသည်။ Order summary တွင် demo ပို့ဆောင်ခ `MMK 0` နှင့် ကျသင့်ငွေကို ပြထားသည်။ Live ပို့ဆောင်ခနဲ့ ဝန်ပိုကြေးကို delivery integration အဆင့်တွင် ဆက်ချိတ်မည်။
+**အခြေအနေ — ပြီးစီး**။ ပစ္စည်းအမျိုးအစားအရေအတွက်၊ တစ်မျိုးစီ၏ အရေအတွက်၊ အမည်၊ ရှိသည့် အလေးချိန်နဲ့ လက်ကားဈေးအပါအဝင် သက်ဆိုင်ရာ ပစ္စည်းစုစုပေါင်းကို ပြသည်။ Order summary တွင် customer အတွက် delivery quote နှင့် ကျသင့်ငွေ ပြသည်။ Guest demo အတွက် ပို့ဆောင်ခ `MMK 0` ပြသည်။
 
 **Local QA** — အကောင့်လိပ်စာ အတည်ပြုပြီး Step 2 ရောက်ခြင်း၊ အလေးချိန်ရှိ/မရှိ ပစ္စည်း၊ လက်ကားဈေး၊ demo ပို့ဆောင်ခ၊ ကျသင့်ငွေနှင့် Step 1–3 navigation ကို browser ဖြင့် စစ်ပြီး။
 
@@ -87,7 +87,7 @@ Step 1 ၏ `လိပ်စာ ထည့်မယ်` မှ `/checkout/add-addr
     - ညာ: `MMK {lineTotal}`
 - **Summary Card (`အော်ဒါ အကျဉ်းချုပ်`)**:
   - `စုစုပေါင်း` — `MMK {subtotal}`
-  - `ပို့ဆောင်ခ` — Demo `MMK 0` ကို ပြပြီး live delivery API ချိတ်ချိန်တွင် အစားထိုးမည်။
+  - `ပို့ဆောင်ခ` — Customer အတွက် server quote၊ Guest demo အတွက် `MMK 0` ပြမည်။
   - Divider line
   - Bold `စုစုပေါင်း` — `MMK {grandTotal}`
 - **Bottom Buttons**: `ပြန်သွားမယ်` (Step 1) · `မှန်ကန်ပါတယ်` (Step 3)
@@ -130,6 +130,47 @@ Step 1 ၏ `လိပ်စာ ထည့်မယ်` မှ `/checkout/add-addr
 ---
 
 ## ၇။ ပြင်ဆင်မည့် ဖိုင်များနှင့် Verification
+
+### KBZPay Web integration — အဆင့် ၁၊ ပို့ဆောင်ခ
+
+**Local QA** — ပို့၍မရသောလိပ်စာ၊ ၂ kg အထိ ဝန်ပိုကြေး မရှိခြင်း၊ ၃.၂ kg ဝန်ပိုကြေးနှင့် Step 2၊ Step 4၊ demo receipt တို့တွင် ကျသင့်ငွေ တူညီခြင်းကို browser ဖြင့် စစ်ပြီး။
+
+- Login ဝင်ထားသော customer အတွက် checkout က သိမ်းထားတဲ့ လိပ်စာ ID၊ product code နဲ့ quantity ကို same-origin `delivery-quote` ဆီ ပို့သည်။ Web server က လိပ်စာပိုင်ရှင် စစ်ပြီး `/delivery/matcher` နဲ့ `/stocks/{productCode}` ကို ဖတ်ကာ အခြေခံပို့ဆောင်ခ၊ အလေးချိန်နဲ့ ဝန်ပိုကြေးတွက်သည်။ Step 2 နဲ့ Step 4 က quote တစ်ခုတည်းကို သုံးသည်။ Guest demo က `MMK 0` ဆက်ပြသည်။
+- PDF စည်းမျဉ်းအတိုင်း ပထမ ၂ kg အတွက် ဝန်ပိုကြေး မကောက်ဘဲ ကျော်သည့် အလေးချိန်ကို တစ် kg ဆီ အပေါ်သို့ ဝိုင်းယူသည်။ လက်ရှိ checkout quote က kg နဲ့ g ကို ကိုင်တွယ်သည်။
+- Live `POST /order` မချိတ်ခင် deploy ထားသော backend contract ကို အတည်ပြုရန်။ Local `origin/komin/api` က PDF ထဲက `finalAmount`/KPay precreate contract နဲ့ ကိုက်ပြီး local `origin/prod/api` မှာ ပို့ဆောင်ခကို ၀.၅ kg အဆင့်နဲ့ ပြန်တွက်သည်။
+
+### KBZPay Web integration — အဆင့် ၂၊ Order API
+
+- Web server က session ပိုင်တဲ့ address၊ stock ID၊ လက်ရှိ retail/discount/wholesale ဈေး၊ delivery zone နဲ့ ပို့ဆောင်ခတို့ကို ပြန်စစ်တွက်ပြီး PDF payload အတိုင်း `POST /order` ပို့သည်။ Review မှာပြခဲ့တဲ့ ကျသင့်ငွေ သို့မဟုတ် ပို့ဆောင်ခ ပြောင်းလျှင် order မတင်ဘဲ quote ပြန်ယူခိုင်းသည်။
+- `201` နှင့် KBZPay precreate အောင်မြင်လျှင် pending order ID ကို သိမ်းပြီး signed payment URL ကို ထို tab အတွက် သိမ်းသည်။ Order ရလဒ် မသေချာလျှင် အလိုအလျောက် ပြန်မပို့ဘဲ Order History ကို စစ်ခိုင်းသည်။
+- **Deployment စစ်ဆေးမှု** — Live matcher သည် auth မရှိလျှင် `401`၊ `/version` သည် `404`၊ `/switches` သည် `200` ပြန်သည်။ ဒီ read-only responses ဖြင့် deployed order က ၁ kg သို့မဟုတ် ၀.၅ kg အဆင့်သုံးကြောင်း မဆုံးဖြတ်နိုင်သေးပါ။ Live `POST /order` ပိတ်ထားပြီး `KOMIN_KBZPAY_ORDER_ENABLED=true` ကို local test API သို့မဟုတ် PDF contract အတည်ပြုပြီးသော deployment အတွက်သာ သုံးရန်။
+- **Local QA** — ၃.၂ kg ဝန်ပိုကြေးနှင့် PDF payload၊ ကျသင့်ငွေပြောင်းလဲမှု၊ double-click၊ reload ပြီး pending ဆက်ရှိခြင်း၊ မသေချာသော `503` နှင့် cart ဆက်ရှိခြင်းကို browser ဖြင့် စစ်ပြီး။
+
+### KBZPay Web integration — အဆင့် ၃၊ Browser redirect
+
+- အော်ဒါဖန်တီးပြီးလျှင် PDF ထဲက KBZPay HTTPS payment URL သို့ browser tab တစ်ခုတည်းမှာ သွားသည်။ API URL ကို သုံးလို့မရလျှင် backend မှ ထုတ်ပေးသော signed fields ဖြင့် `komindiystore.com/kpay-redirect` ကို သုံးသည်။ လက်ခံထားသော HTTPS host နှင့် path ကို server နဲ့ browser နှစ်ဖက်စလုံး စစ်သည်။
+- Browser Back သို့မဟုတ် checkout reload လုပ်လျှင် pending order နှင့် `KBZPay ဖြင့် ဆက်ငွေချေမယ်` link ကို ပြသည်။ Order အသစ် ထပ်မတင်ပါ။
+- **Local QA** — Direct URL၊ signed redirect၊ Back/reload၊ resume link၊ လက်မခံသော host နှင့် မသေချာသော order response တို့ကို local test API နှင့် browser ဖြင့် စစ်ပြီး။ Payment pages ကို browser test ထဲမှာ mock လုပ်ထားသည်။
+
+### KBZPay Web integration — အဆင့် ၄၊ Payment status နှင့် cart
+
+- Browser က `/kpay-success` သို့ ပြန်လာလျှင် မူလ pending order ID ပါသော `/api/customer-auth/orders/{orderId}` ကို ဖတ်သည်။ Return URL ၏ status သို့မဟုတ် order ID ကို ငွေချေမှု အတည်ပြုချက်အဖြစ် မသုံးပါ။ Pending ကို ၃ စက္ကန့်ခြား အများဆုံး အကြိမ် ၂၀ ထပ်စစ်ပြီး လိုအပ်လျှင် ကိုယ်တိုင် ပြန်စစ်နိုင်သည်။ Browser Back ဖြင့် ပြန်လာသည့်အခါလည်း စစ်ဆေးသည်။
+- Backend က တူညီသော order ID၊ KPay method နှင့် ကျသင့်ငွေတို့ကို ပြန်ပေးပြီး paid status ရမှ ဝယ်ထားတဲ့ ပစ္စည်းအရေအတွက်ကို cart မှ တစ်ကြိမ်သာ နုတ်သည်။ Pending၊ cancelled သို့မဟုတ် status မစစ်နိုင်သောအော်ဒါများအတွက် cart ကို ထားသည်။
+- **Local QA** — Return URL မှ status မှားပေးသည်ကို မယုံခြင်း၊ pending မှ confirmed သို့ polling ဖြင့် ပြောင်းခြင်း၊ ဝယ်ထားသည့် အရေအတွက်သာ နုတ်ခြင်း၊ အော်ဒါဟောင်းကို ပြန်စစ်ရာတွင် ထပ်မနုတ်ခြင်းနှင့် cancelled cart ဆက်ရှိခြင်းတို့ကို browser ဖြင့် စစ်ပြီး။
+
+### KBZPay Web integration — အဆင့် ၅၊ Local end-to-end QA နှင့် Staging
+
+- **Staging — Blocked (2026-12-18)**။ Repo config တွင် production API ပဲ တွေ့ရပြီး GitHub deployment metadata တွင် staging record မတွေ့ပါ။ Staging API၊ storefront return URL နဲ့ KBZPay sandbox test access လိုသည်။ Production order သို့မဟုတ် payment မတင်ရသေးဘဲ live order flag ကို ပိတ်ထားသည်။
+- **ဝန်ပိုကြေး စစ်ရန်**။ ၂ kg သည် အခြေခံပို့ဆောင်ခ ပဲကျရမည်။ ၃.၂ kg နှင့် အခြေခံပို့ဆောင်ခ ၂,၅၀၀ ကျပ်၊ ဝန်ပိုနှုန်း ၅၀၀ ကျပ် ဖြစ်လျှင် ၁ kg စည်းမျဉ်းတွင် ပို့ဆောင်ခ ၃,၅၀၀ ကျပ်၊ ၀.၅ kg စည်းမျဉ်းတွင် ၄,၀၀၀ ကျပ် ကျမည်။ Staging backend က ကိုယ်တိုင်တွက်သော quote သို့မဟုတ် deployed code/config ဖြင့် စည်းမျဉ်းကို အတည်ပြုရန်။ `POST /order` response က request ထဲက `finalAmount` ကိုပဲ ပြန်ပေးလျှင် စည်းမျဉ်းအတွက် သီးခြားအထောက်အထား မဖြစ်ပါ။
+- **E2E စစ်ရန်**။ Staging test account ဖြင့် လိပ်စာရွေး → Step 2/4 ကျသင့်ငွေ တိုက်စစ် → order တစ်ခု တင် → KBZPay sandbox ငွေချေ → staging `/kpay-success` သို့ ပြန် → မူလ order ID ၏ Order Detail ကို စစ်ရန်။ Pending အချိန် cart ဆက်ရှိပြီး backend အတည်ပြုပြီးမှ ဝယ်ထားသော အရေအတွက် တစ်ကြိမ်သာ နုတ်ရမည်။ Sandbox မအောင်မြင်/ပယ်ဖျက် case တွင် cart မပြောင်းရပါ။
+- **Local preflight — Pass**။ လက်ရှိ `development` working tree မှာ lint၊ typecheck၊ build နှင့် 390px Chrome local fixture တို့ အောင်သည်။ Direct/ fallback redirect နှစ်မျိုး၊ mock Order Detail `pending → confirmed`၊ paid cart တစ်ကြိမ်သာ နုတ်ခြင်း၊ cancelled cart ကျန်ခြင်းတို့ကို စစ်ပြီး။ Mock payment page နှင့် local API အသုံးပြုထားသဖြင့် staging charge သို့မဟုတ် deployed ဝန်ပိုကြေးစည်းမျဉ်းကို အတည်မပြုပါ။
+- **Local E2E ၁ kg နှင့် ၀.၅ kg — Pass**။ 390px Chrome တွင် mode တစ်မျိုးစီအတွက် quote, Step 2/4, `POST /order` payload, mock KBZPay return နှင့် Order Detail ကို စစ်သည်။ ၂ kg အတိအကျတွင် နှစ်မျိုးလုံး ဝန်ပိုကြေး ၀ ကျပ် ဖြစ်သည်။ Pending အချိန် cart ထားပြီး confirmed ဖြစ်မှ ဝယ်ထားသည့်အရေအတွက်ကို တစ်ကြိမ်သာ နုတ်သည်။ နောက်မှထည့်ထားသော ပစ္စည်းများနှင့် cancelled order ၏ cart ကျန်သည်။
+- ၀.၅ kg စမ်းရန် loopback API နှင့် `KOMIN_LOCAL_DELIVERY_WEIGHT_STEP_KG=0.5` ကို သုံးနိုင်သည်။ Default သည် ၁ kg ဖြစ်သည်။
+
+| ဝန်ပိုကြေးအဆင့် | ၃.၂ kg ဝန်ပိုကြေး | ပို့ဆောင်ခ စုစုပေါင်း | ပစ္စည်းဖိုး ၁,၈၀၀ သို့ ပေါင်းပြီး |
+| --- | ---: | ---: | ---: |
+| ၁ kg | ၁,၀၀၀ ကျပ် | ၃,၅၀၀ ကျပ် | ၅,၃၀၀ ကျပ် |
+| ၀.၅ kg | ၁,၅၀၀ ကျပ် | ၄,၀၀၀ ကျပ် | ၅,၈၀၀ ကျပ် |
 
 - **Code files** (အတည်ပြုပြီးမှ ပြင်ဆင်မည်):
   - `src/pages/CheckoutPage.tsx` — 4-step App UI flow + inline/modal `လိပ်စာအသစ် ထည့်မယ်` + `shipping-address` API integration

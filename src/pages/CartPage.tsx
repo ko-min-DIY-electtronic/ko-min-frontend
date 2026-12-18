@@ -3,11 +3,11 @@ import CatalogImage from '../components/CatalogImage'
 import FavoriteIcon from '../components/FavoriteIcon'
 import PageHeading from '../components/PageHeading'
 import { cartAmount, cartUnitPrice } from '../store/shoppingItems'
-import { dispatchShopping, useShopping } from '../store/shoppingStore'
+import { useShopping } from '../store/shoppingStore'
 import { formatCatalogCurrency } from '../utils/currency'
 
 export default function CartPage() {
-  const { cart, favorites } = useShopping()
+  const { cart, favorites, actions: { dispatchShopping } } = useShopping()
 
   return (
     <section className="shopping-page cart-page">

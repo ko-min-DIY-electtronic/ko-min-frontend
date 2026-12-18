@@ -1,5 +1,5 @@
 import { type ReactNode, useEffect, useRef, useState } from 'react'
-import { BrowserRouter, Link, Outlet, Route, Routes, matchPath, useLocation, useNavigationType } from 'react-router'
+import { BrowserRouter, Link, Navigate, Outlet, Route, Routes, matchPath, useLocation, useNavigationType } from 'react-router'
 import SessionProvider from './auth/SessionProvider'
 import PageHeading from './components/PageHeading'
 import ShoppingStorageNotice from './components/ShoppingStorageNotice'
@@ -10,7 +10,7 @@ import CatalogLayout from './pages/CatalogLayout'
 import CategoriesPage from './pages/CategoriesPage'
 import CheckoutPage, { TermsPage } from './pages/CheckoutPage'
 import CollectionPage from './pages/CollectionPage'
-import { CustomerAuthLayout, CustomerCredentialsPage, CustomerOtpPage } from './pages/CustomerAuth'
+import { CustomerAuthLayout, CustomerCredentialsPage } from './pages/CustomerAuth'
 import FavoritesPage from './pages/FavoritesPage'
 import HomePage from './pages/HomePage'
 import ProductDetailPage from './pages/ProductDetailPage'
@@ -32,7 +32,7 @@ function StoreLayout() {
   const navigationType = useNavigationType()
   const previousPathname = useRef(pathname)
   const storeTab = ['/', '/collection', '/search', '/cart', '/profile'].includes(pathname.replace(/\/$/, '') || '/')
-  const standalonePage = ['/search-results', '/checkout', '/checkout/add-address', '/terms-and-conditions', '/account-detail', '/address', '/order-history', '/chat', '/favorites', '/new-arrivals'].includes(pathname)
+  const standalonePage = ['/login', '/signup', '/search-results', '/checkout', '/checkout/add-address', '/terms-and-conditions', '/account-detail', '/address', '/order-history', '/chat', '/favorites', '/new-arrivals'].includes(pathname)
     || ['/product/:productCode', '/address/:addressId', '/order-detail/:orderId', '/banner/:id', '/section/:tag'].some((pattern) => matchPath(pattern, pathname))
   const main = useRef<HTMLElement>(null)
   const [navHidden, setNavHidden] = useState(false)
@@ -142,12 +142,10 @@ function StoreRoutes() {
         <Route path="checkout" element={<CheckoutPage />}>
           <Route path="add-address" element={null} />
         </Route>
+        <Route path="kpay-success" element={<Navigate to="/checkout" state={{ kbzpayReturn: true }} replace />} />
         <Route element={<CustomerAuthLayout />}>
           <Route path="login" element={<CustomerCredentialsPage key="login" mode="login" />} />
           <Route path="signup" element={<CustomerCredentialsPage key="signup" mode="signup" />} />
-          <Route path="forgot-password" element={<CustomerCredentialsPage key="forgot" mode="forgot" />} />
-          <Route path="verify-otp" element={<CustomerOtpPage key="verify" kind="signup" />} />
-          <Route path="reset-password" element={<CustomerOtpPage key="reset" kind="reset" />} />
         </Route>
         <Route path="*" element={<NotFoundPage />} />
       </Route>

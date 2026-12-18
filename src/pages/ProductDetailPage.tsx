@@ -6,7 +6,7 @@ import { storeName } from '../components/PageHeading'
 import ProductImageGallery from '../components/ProductImageGallery'
 import { type ProductDetail, getProductRetailPrice, loadProductDetail } from '../data/products'
 import { shoppingItem } from '../store/shoppingItems'
-import { dispatchShopping, useShopping } from '../store/shoppingStore'
+import { useShopping } from '../store/shoppingStore'
 import { formatCatalogCurrency as money } from '../utils/currency'
 import './ProductDetailPage.css'
 
@@ -17,7 +17,7 @@ type DetailState =
 const detailTitle = 'ပစ္စည်း အသေးစိတ်'
 
 function Purchase({ product, onContinue }: { product: ProductDetail; onContinue: () => void }) {
-  const { cart } = useShopping()
+  const { cart, actions: { dispatchShopping }, ready } = useShopping()
   const [selected, setSelected] = useState<number>()
   const [confirmed, setConfirmed] = useState(false)
   const navigate = useNavigate()
@@ -85,7 +85,7 @@ function Purchase({ product, onContinue }: { product: ProductDetail; onContinue:
           <button type="button" aria-label="အရေအတွက် တိုးမယ်" disabled={quantity >= limit}
             onClick={() => setSelected(quantity + 1)}>+</button>
         </div>
-        <button className="product-detail__add" type="button" disabled={quantity === 0}
+        <button className="product-detail__add" type="button" disabled={!ready || quantity === 0}
           onClick={() => {
             dispatchShopping({ type: 'set-cart-item', item: {
               ...shoppingItem(product), price: retail, quantity, stockLimit: limit, wholesaleTiers: product.wholesaleTiers,

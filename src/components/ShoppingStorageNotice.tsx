@@ -1,7 +1,7 @@
-import { replaceInvalidShoppingData, retryShoppingStorage, useShopping } from '../store/shoppingStore'
+import { useShopping } from '../store/shoppingStore'
 
 export default function ShoppingStorageNotice() {
-  const { storageIssue } = useShopping()
+  const { storageIssue, actions: { replaceInvalidShoppingData, retryShoppingStorage } } = useShopping()
   if (!storageIssue) return null
 
   const message = storageIssue === 'invalid'

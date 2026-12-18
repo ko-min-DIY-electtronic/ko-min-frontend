@@ -1,7 +1,7 @@
 import { useNavigate } from 'react-router'
 import shoppingBag from '../assets/shopping-bag.png'
 import type { Product } from '../data/products'
-import { addToCart } from '../store/shoppingStore'
+import { useShoppingStore } from '../store/shoppingStore'
 import { formatCurrency } from '../utils/currency'
 import CatalogImage from './CatalogImage'
 import FavoriteToggle from './FavoriteToggle'
@@ -19,6 +19,7 @@ function ProductCard({
   openCartOnAdd: boolean
 }) {
   const navigate = useNavigate()
+  const { scope, addToCart } = useShoppingStore()
 
   return (
     <article className="product-card">
@@ -37,6 +38,7 @@ function ProductCard({
         className="product-card__add"
         type="button"
         aria-label={'Add ' + product.name + ' to Cart'}
+        disabled={scope === null}
         onClick={() => {
           addToCart(product)
           if (openCartOnAdd) void navigate('/cart')

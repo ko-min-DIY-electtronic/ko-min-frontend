@@ -1,5 +1,5 @@
 import type { ShoppingItem } from '../store/shoppingItems'
-import { toggleFavorite, useShopping } from '../store/shoppingStore'
+import { useShopping } from '../store/shoppingStore'
 import FavoriteIcon from './FavoriteIcon'
 
 export default function FavoriteToggle({
@@ -9,7 +9,7 @@ export default function FavoriteToggle({
   product: ShoppingItem
   className: string
 }) {
-  const { favorites } = useShopping()
+  const { favorites, ready, actions: { toggleFavorite } } = useShopping()
   const saved = favorites.some(({ id }) => id === product.id)
 
   return (
@@ -18,6 +18,7 @@ export default function FavoriteToggle({
       type="button"
       aria-label={product.name + ' ကို သိမ်းမယ်'}
       aria-pressed={saved}
+      disabled={!ready}
       onClick={() => toggleFavorite(product)}
     >
       <FavoriteIcon filled={saved} />

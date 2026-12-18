@@ -9,7 +9,6 @@ const icons = {
   account: <><circle cx="12" cy="7" r="4" /><path d="M4 21v-2a8 8 0 0 1 16 0v2z" /></>,
   orders: <><circle cx="12" cy="12" r="9" /><path d="M12 6v6l4 2" /></>,
   address: <><path d="M19 10c0 5-7 11-7 11S5 15 5 10a7 7 0 1 1 14 0Z" /><circle cx="12" cy="10" r="2.5" /></>,
-  chat: <><path d="M6 4h12a3 3 0 0 1 3 3v7a3 3 0 0 1-3 3h-5l-5 4v-4H6a3 3 0 0 1-3-3V7a3 3 0 0 1 3-3Z" /><path d="M8 10.5h.01m4 0h.01m4 0h.01" /></>,
   logout: <><path d="M10 4H4v16h6m4-4 4-4-4-4m-6 4h10" /></>,
 }
 
@@ -60,7 +59,6 @@ export default function ProfilePage() {
             <MenuCard icon="address" title="နေရပ် လိပ်စာ" to="/address">
               ပစ္စည်းများ ပို့ဆောင်ရမယ့် နေရပ်လိပ်စာ
             </MenuCard>
-            <MenuCard icon="chat" title="Chat" to="/chat"><span lang="en">Chat with the customer service</span></MenuCard>
             <button className="account-menu__logout" type="button" onClick={() => setPanel('logout')}>
               <MenuIcon name="logout" />{account.kind === 'demo' ? 'စမ်းသပ်အကောင့်မှ ထွက်မယ်' : 'အကောင့်မှထွက်မယ်'}
             </button>

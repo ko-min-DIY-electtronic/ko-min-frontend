@@ -7,9 +7,20 @@ export interface ShippingAddress {
 }
 
 export interface CustomerSession {
-  user: { name: string; phoneNumber: string }
+  user: { id: string; name: string; phoneNumber: string }
   addresses?: ShippingAddress[]
   expiresAt: number
+}
+
+export interface DeliveryQuote {
+  totalWeight: number
+  baseDeliveryFee: number
+  additionalWeightCharge: number
+  calculatedDeliveryFee: number
+  subTotal: number
+  finalAmount: number
+  prices: { productCode: string; unitPrice: number }[]
+  kbzpayOrdersEnabled: boolean
 }
 
 export class CustomerAuthError extends Error {
@@ -21,10 +32,12 @@ export class CustomerAuthError extends Error {
   }
 }
 
+export const signupPhoneFormatMessage = 'မြန်မာဖုန်းနံပါတ်ကို 09 နောက် ဂဏန်း ၉ လုံး သို့မဟုတ် +959 နောက် ဂဏန်း ၉ လုံးဖြင့် ထည့်ပါ။'
+
 export async function customerRequest<T>(
   action: string,
   { body, signal, method = body ? 'POST' : 'GET' }: {
-    body?: Record<string, string>
+    body?: Record<string, unknown>
     signal?: AbortSignal
     method?: 'GET' | 'POST'
   } = {},
@@ -48,7 +61,9 @@ export function authMessage(error: unknown) {
   switch (code) {
     case 'invalid-credentials': return 'ဖုန်းနံပါတ် သို့မဟုတ် စကားဝှက် မှားနေပါတယ်။'
     case 'incorrect-password': return 'လက်ရှိ လျှို့ဝှက်နံပါတ် မှားနေပါတယ်။'
-    case 'inactive-customer': return 'ဤအကောင့်ဖြင့် ဝင်ရောက်မရပါ။ ဖုန်းနံပါတ် အတည်ပြုပါ သို့မဟုတ် ဝန်ဆောင်မှုသို့ ဆက်သွယ်ပါ။'
+    case 'inactive-customer': return 'ဤအကောင့်ဖြင့် ဝင်ရောက်မရပါ။ ဝန်ဆောင်မှုသို့ ဆက်သွယ်ပါ။'
+    case 'account-exists': return 'ဒီဖုန်းနံပါတ်နဲ့ အကောင့်ရှိပြီးသားပါ။ အကောင့်ဝင်ပါ။'
+    case 'invalid-phone-format': return signupPhoneFormatMessage
     case 'expired-code': return 'ကုဒ်သက်တမ်း ကုန်ဆုံးသွားပါပြီ။ ကုဒ်အသစ် တောင်းဆိုပါ သို့မဟုတ် ပြန်စပါ။'
     case 'invalid-code': return 'SMS ကုဒ် မှားနေပါတယ်။ ပြန်စစ်ပြီး ထပ်ကြိုးစားပါ။'
     case 'active-code': return 'ကုဒ်တစ်ခု ပို့ပြီးသား ရှိနေပါတယ်။ ထည့်သွင်းပါ သို့မဟုတ် နောက်တစ်ခု တောင်းဆိုပါ။'
@@ -56,6 +71,13 @@ export function authMessage(error: unknown) {
     case 'session-required': return 'အကောင့်သက်တမ်း ကုန်ဆုံးသွားပါပြီ။ ပြန်လည်ဝင်ရောက်ပါ။'
     case 'address-unavailable': return 'သိမ်းထားသော လိပ်စာ ပြောင်းလဲသွားပါတယ်။ ပရိုဖိုင်တွင် စစ်ဆေးပြီး ထပ်ကြိုးစားပါ။'
     case 'invalid-input': return 'ထည့်သွင်းထားသော အချက်အလက်များကို ပြန်စစ်ပြီး ထပ်ကြိုးစားပါ။'
+    case 'delivery-unavailable': return 'ဤမြို့နယ်သို့ ပို့ဆောင်၍မရပါ။ အခြားလိပ်စာ ရွေးပါ။'
+    case 'checkout-stock-unavailable': return 'စျေးခြင်းထဲက ပစ္စည်းအချို့ မလုံလောက်တော့ပါ။ အရေအတွက် ပြန်စစ်ပါ။'
+    case 'checkout-weight-unavailable': return 'ပစ္စည်းအချို့ရဲ့ အလေးချိန်ကို kg ဖြင့် မတွက်နိုင်သေးပါ။ ဆိုင်ကို ဆက်သွယ်ပါ။'
+    case 'checkout-quote-changed': return 'ဈေးနှုန်း သို့မဟုတ် ပို့ဆောင်ခ ပြောင်းသွားပါပြီ။ အဆင့် ၁ မှာ ပြန်တွက်ပါ။'
+    case 'checkout-orders-disabled': return 'KBZPay အော်ဒါတင်ခြင်း မဖွင့်ရသေးပါ။'
+    case 'checkout-order-rejected': return 'အော်ဒါတင်၍ မရပါ။ လိပ်စာနဲ့ ပစ္စည်းစာရင်းကို ပြန်စစ်ပါ။'
+    case 'checkout-order-unknown': return 'အော်ဒါတင်ပြီးမပြီး အတည်မပြုနိုင်ပါ။ ထပ်မတင်ခင် အမှာစာစာရင်းကို စစ်ပါ။'
     case 'secure-origin-required': return 'အကောင့်အသုံးပြုရန် HTTPS သို့မဟုတ် localhost ဖြင့် ဖွင့်ပါ။'
     default: return 'တောင်းဆိုမှု မအောင်မြင်ပါ။ ထပ်မံကြိုးစားပါ။'
   }
@@ -75,6 +97,11 @@ export function normalizeOtp(value: string) {
 
 export function isValidPhone(value: string) {
   return /^\+?\d{7,15}$/.test(normalizePhone(value))
+}
+
+export function isValidSignupPhone(value: string) {
+  // Match the Myanmar number formats accepted by the signup API.
+  return /^(?:\+?95|0)?9\d{9}$/.test(normalizePhone(value))
 }
 
 export function formatShippingAddress(address: ShippingAddress) {

@@ -1,287 +1,149 @@
-import { type FormEvent, type ReactNode, useEffect, useRef, useState } from 'react'
-import { Link, Navigate, Outlet, useLocation, useNavigate, useOutletContext } from 'react-router'
-import { CustomerAuthError, type CustomerSession, customerRequest, normalizeOtp, normalizePhone } from '../auth/customerApi'
+import { type FormEvent, useId, useState } from 'react'
+import { Link, Navigate, Outlet, useLocation, useNavigate } from 'react-router'
+import { type CustomerSession, customerRequest, isValidPhone, isValidSignupPhone, normalizePhone, signupPhoneFormatMessage } from '../auth/customerApi'
 import { useCustomerSession } from '../auth/session'
 import { useAuthAction } from '../auth/useAuthAction'
-import PageHeading from '../components/PageHeading'
+import ModalDialog from '../components/ModalDialog'
 import './CustomerAuth.css'
 
-type ChallengeKind = 'signup' | 'reset'
-type CredentialsMode = 'login' | 'signup' | 'forgot'
-type Challenge = { kind: ChallengeKind; phoneNumber: string; resendAt: number; note: string }
-type Flow = { challenge: Challenge | null; setChallenge: (challenge: Challenge | null) => void }
+const icons = {
+  person: 'M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2 M16 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0Z',
+  phone: 'M5 3h4l2 5-3 2c1 3 3 5 6 6l2-3 5 2v4a2 2 0 0 1-2 2C10 21 3 14 3 5a2 2 0 0 1 2-2Z',
+  key: 'M16 14a5 5 0 1 0-5-5 5 5 0 0 0 1 3L3 21v-4l2-2h3v-3l3-3',
+  eye: 'M2 12s4-6 10-6 10 6 10 6-4 6-10 6S2 12 2 12Zm13 0a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z',
+  eyeOff: 'M3 3l18 18M10 6a11 11 0 0 1 2 0c6 0 10 6 10 6a16 16 0 0 1-3 3M6 7a20 20 0 0 0-4 5s4 6 10 6a10 10 0 0 0 4-1',
+}
 
-const resendDelay = 30_000
-const phonePattern = /^\+?\d{7,15}$/
-const credentials = {
-  login: { title: 'အကောင့်ဝင်မယ်', submit: 'အကောင့်ဝင်မယ်' },
-  signup: { title: 'အကောင့်ဖွင့်မယ်', submit: 'အတည်ပြုကုဒ် ပို့မယ်' },
-  forgot: { title: 'စကားဝှက် မေ့နေပါသလား', submit: 'ပြန်လည်သတ်မှတ်ရန် ကုဒ်ပို့မယ်' },
-} as const
-
-function AuthPanel({ title, children }: { title: string; children: ReactNode }) {
+function AuthIcon({ name }: { name: keyof typeof icons }) {
   return (
-    <section className="store-page account-panel">
-      <PageHeading title={title} />
-      {children}
-    </section>
+    <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none"
+      stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+      <path d={icons[name]} />
+    </svg>
   )
 }
 
 export function CustomerAuthLayout() {
   const { checking, session } = useCustomerSession()
-  const [challenge, setChallenge] = useState<Challenge | null>(null)
-
-  if (checking) return <AuthPanel title="မိမိအကောင့်"><p role="status">အကောင့် စစ်ဆေးနေပါတယ်…</p></AuthPanel>
+  if (checking) return <section className="customer-auth"><p role="status">အကောင့် စစ်ဆေးနေပါတယ်…</p></section>
   if (session) return <Navigate to="/profile" replace />
-
-  return <Outlet context={{ challenge, setChallenge } satisfies Flow} />
+  return <Outlet />
 }
 
-function formText(values: FormData, field: string) {
-  const value = values.get(field)
-  return typeof value === 'string' ? value : ''
-}
-
-export function CustomerCredentialsPage({ mode }: { mode: CredentialsMode }) {
-  const { title, submit } = credentials[mode]
-  const { setChallenge } = useOutletContext<Flow>()
+export function CustomerCredentialsPage({ mode }: { mode: 'login' | 'signup' }) {
+  const signup = mode === 'signup'
+  const title = signup ? 'အကောင့်အသစ်ဖွင့်မယ်' : 'အကောင့်ပြန်ဝင်မယ်'
+  const passwordId = useId()
+  const phoneId = useId()
+  const phoneFormatId = phoneId + '-format'
+  const successTitleId = useId()
+  const [showPassword, setShowPassword] = useState(false)
+  const [registeredPhone, setRegisteredPhone] = useState('')
   const { establish } = useCustomerSession()
   const { pending, error, setError, run } = useAuthAction()
   const navigate = useNavigate()
-  const location = useLocation()
-  const resetDone = mode === 'login' && location.state?.passwordReset === true
+  const { state } = useLocation()
+  const prefilledPhone = typeof state?.registeredPhone === 'string' ? state.registeredPhone : ''
+
+  function goToLogin() {
+    void navigate('/login', { replace: true, state: { registeredPhone } })
+  }
 
   function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
+    if (registeredPhone) return
+
     const values = new FormData(event.currentTarget)
-    const phoneNumber = normalizePhone(formText(values, 'phoneNumber'))
-    if (!phonePattern.test(phoneNumber)) {
-      setError('ဂဏန်း ၇ လုံးမှ ၁၅ လုံးအတွင်း မှန်ကန်သော ဖုန်းနံပါတ် ထည့်ပါ။')
+    const phoneNumber = normalizePhone(String(values.get('phoneNumber') ?? ''))
+    const password = String(values.get('password') ?? '')
+    if (signup ? !isValidSignupPhone(phoneNumber) : !isValidPhone(phoneNumber)) {
+      setError(signup ? signupPhoneFormatMessage : 'ဂဏန်း ၇ လုံးမှ ၁၅ လုံးအတွင်း မှန်ကန်သော ဖုန်းနံပါတ် ထည့်ပါ။')
       return
     }
 
-    const password = formText(values, 'password')
-    if (mode === 'login') {
+    if (signup) {
+      const userName = String(values.get('userName') ?? '').trim()
+      if (!userName) { setError('နာမည် ထည့်ပါ။'); return }
+      if (!values.has('terms')) { setError('စည်းမျဉ်းစည်းကမ်းများကို သဘောတူရန် လိုအပ်ပါတယ်။'); return }
+
       void run(
-        (signal) => customerRequest<{ session: CustomerSession }>('login', { body: { phoneNumber, password }, signal }),
-        ({ session }) => {
-          establish(session)
-          void navigate('/profile', { replace: true })
-        },
+        (signal) => customerRequest<{ phoneNumber: string }>('signup', {
+          body: { userName, phoneNumber, password, confirmPassword: password }, signal,
+        }),
+        (result) => setRegisteredPhone(result.phoneNumber),
       )
       return
     }
 
-    const kind = mode === 'signup' ? 'signup' : 'reset'
-    const userName = formText(values, 'userName').trim()
-    if (kind === 'signup' && !userName) {
-      setError('နာမည် ထည့်ပါ။')
-      return
-    }
-    if (kind === 'signup' && password !== formText(values, 'confirmation')) {
-      setError('စကားဝှက် နှစ်ခု မတူညီပါ။')
-      return
-    }
-
-    const action = kind === 'signup' ? 'otp-signup' : 'forgot-password'
-    const body: Record<string, string> = kind === 'signup' ? { userName, phoneNumber, password } : { phoneNumber }
-    function continueToCode(number: string, alreadyActive: boolean) {
-      setChallenge({
-        kind,
-        phoneNumber: number,
-        resendAt: alreadyActive ? 0 : Date.now() + resendDelay,
-        note: alreadyActive ? 'ကုဒ်တစ်ခု ပို့ပြီးသား ရှိနေပါတယ်။ ထည့်သွင်းပါ သို့မဟုတ် နောက်တစ်ခု တောင်းဆိုပါ။' : '',
-      })
-      void navigate(kind === 'signup' ? '/verify-otp' : '/reset-password', { replace: true })
-    }
-
     void run(
-      (signal) => customerRequest<{ phoneNumber: string }>(action, { body, signal }),
-      (result) => continueToCode(result.phoneNumber, false),
-      (failure) => {
-        if (!(failure instanceof CustomerAuthError) || failure.code !== 'active-code') return false
-        continueToCode(phoneNumber, true)
-        return true
-      },
-    )
-  }
-
-  return (
-    <AuthPanel title={title}>
-      {resetDone && <p className="account-feedback" role="status">စကားဝှက် ပြောင်းလဲပြီးပါပြီ။ စကားဝှက်အသစ်ဖြင့် အကောင့်ဝင်ပါ။</p>}
-      {mode === 'forgot' && <p>SMS ကုဒ် ရယူရန် သင့်ဖုန်းနံပါတ်ကို ထည့်ပါ။</p>}
-      <form className="account-form" onSubmit={onSubmit} aria-busy={pending}>
-        <fieldset disabled={pending}>
-          {mode === 'signup' && (
-            <label>
-              နာမည်
-              <input name="userName" autoComplete="name" required />
-            </label>
-          )}
-          <label>
-            ဖုန်းနံပါတ်
-            <input name="phoneNumber" type="tel" autoComplete={mode === 'login' ? 'username' : 'tel'} required />
-          </label>
-          {mode !== 'forgot' && (
-            <label>
-              စကားဝှက်
-              <input
-                name="password"
-                type="password"
-                autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
-                minLength={mode === 'signup' ? 6 : undefined}
-                required
-              />
-            </label>
-          )}
-          {mode === 'signup' && (
-            <label>
-              စကားဝှက် ထပ်ရိုက်ပါ
-              <input name="confirmation" type="password" autoComplete="new-password" minLength={6} required />
-            </label>
-          )}
-          <button className="account-primary" type="submit">{pending ? 'လုပ်ဆောင်နေပါတယ်…' : submit}</button>
-        </fieldset>
-        {error && <p className="account-error" role="alert">{error}</p>}
-      </form>
-      <div className="account-links">
-        {mode !== 'login' && <Link to="/login">အကောင့်ဝင်ရန် ပြန်မယ်</Link>}
-        {mode === 'login' && (
-          <>
-            <Link to="/forgot-password">စကားဝှက် မေ့နေပါသလား</Link>
-            <Link to="/signup">အကောင့်အသစ် ဖွင့်မယ်</Link>
-          </>
-        )}
-        {mode !== 'login' && (
-          <Link to={mode === 'signup' ? '/verify-otp' : '/reset-password'}>ကုဒ် ရရှိပြီးသားလား</Link>
-        )}
-      </div>
-    </AuthPanel>
-  )
-}
-
-export function CustomerOtpPage({ kind }: { kind: ChallengeKind }) {
-  const { challenge, setChallenge } = useOutletContext<Flow>()
-  const { establish } = useCustomerSession()
-  const { pending, error, setError, run } = useAuthAction()
-  const navigate = useNavigate()
-  const form = useRef<HTMLFormElement>(null)
-  const codeInput = useRef<HTMLInputElement>(null)
-  const current = challenge?.kind === kind ? challenge : null
-  const [clock, setClock] = useState(Date.now)
-  const [notice, setNotice] = useState(current?.note ?? '')
-  const seconds = Math.max(0, Math.ceil(((current?.resendAt ?? 0) - clock) / 1000))
-  const reset = kind === 'reset'
-  const restartPath = reset ? '/forgot-password' : '/signup'
-
-  useEffect(() => {
-    if (!seconds) return
-
-    const timer = window.setTimeout(() => setClock(Date.now()), 1000)
-    return () => window.clearTimeout(timer)
-  }, [seconds, clock])
-
-  function onSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    const values = new FormData(event.currentTarget)
-    const phoneNumber = normalizePhone(formText(values, 'phoneNumber'))
-    const otpCode = normalizeOtp(formText(values, 'otpCode'))
-    if (!phonePattern.test(phoneNumber) || !/^\d+$/.test(otpCode)) {
-      setError('မှန်ကန်သော ဖုန်းနံပါတ်နှင့် SMS ဂဏန်းကုဒ်ကို ထည့်ပါ။')
-      return
-    }
-
-    if (!reset) {
-      void run(
-        (signal) => customerRequest<{ session: CustomerSession }>('verify-otp', { body: { phoneNumber, otpCode }, signal }),
-        ({ session }) => {
-          establish(session)
-          void navigate('/profile', { replace: true })
-        },
-      )
-      return
-    }
-
-    const newPassword = formText(values, 'newPassword')
-    if (newPassword !== formText(values, 'confirmation')) {
-      setError('စကားဝှက် နှစ်ခု မတူညီပါ။')
-      return
-    }
-
-    void run(
-      (signal) => customerRequest('reset-password', { body: { phoneNumber, otpCode, newPassword }, signal }),
-      () => {
-        setChallenge(null)
-        void navigate('/login', { replace: true, state: { passwordReset: true } })
-      },
-    )
-  }
-
-  function resend() {
-    if (!form.current || seconds > 0) return
-
-    const phoneNumber = normalizePhone(formText(new FormData(form.current), 'phoneNumber'))
-    if (!phonePattern.test(phoneNumber)) {
-      setError('SMS ကုဒ် တောင်းဆိုခဲ့သော ဖုန်းနံပါတ်ကို ထည့်ပါ။')
-      return
-    }
-
-    void run(
-      (signal) => customerRequest(reset ? 'resend-reset-otp' : 'resend-otp', { body: { phoneNumber }, signal }),
-      () => {
-        const sentAt = Date.now()
-        setClock(sentAt)
-        setChallenge({ kind, phoneNumber, resendAt: sentAt + resendDelay, note: '' })
-        setNotice('SMS ကုဒ်အသစ် ပို့ပြီးပါပြီ။')
-        const code = codeInput.current
-        if (code) {
-          code.value = ''
-          window.requestAnimationFrame(() => code.focus())
+      (signal) => customerRequest<{ session: CustomerSession }>('login', { body: { phoneNumber, password }, signal }),
+      ({ session }) => {
+        establish(session)
+        if (state?.returnToCheckout === true) {
+          void navigate('/checkout', { replace: true, state: { kbzpayReturn: true } })
+        } else {
+          void navigate('/', { replace: true })
         }
       },
     )
   }
 
   return (
-    <AuthPanel title={reset ? 'စကားဝှက် အသစ်သတ်မှတ်မယ်' : 'ဖုန်းနံပါတ် အတည်ပြုမယ်'}>
-      <p>{current ? 'SMS ဖြင့် ပေးပို့ထားသော ကုဒ်ကို ထည့်ပါ။' : 'သင့်ဖုန်းနံပါတ်နှင့် SMS ဖြင့် ရရှိသော ကုဒ်ကို ထည့်ပါ။'}</p>
-      <form ref={form} className="account-form" onSubmit={onSubmit} aria-busy={pending}>
-        <fieldset disabled={pending}>
-          <label>
-            ဖုန်းနံပါတ်
-            <input name="phoneNumber" type="tel" autoComplete="tel" defaultValue={current?.phoneNumber} required />
-          </label>
-          <label>
-            SMS ကုဒ်
-            <input ref={codeInput} name="otpCode" type="text" inputMode="numeric" autoComplete="one-time-code" required />
-          </label>
-          {reset && (
-            <>
-              <label>
-                စကားဝှက် အသစ်
-                <input name="newPassword" type="password" autoComplete="new-password" minLength={6} required />
-              </label>
-              <label>
-                စကားဝှက် ထပ်ရိုက်ပါ
-                <input name="confirmation" type="password" autoComplete="new-password" minLength={6} required />
-              </label>
-            </>
-          )}
-          <button className="account-primary" type="submit">
-            {pending ? 'လုပ်ဆောင်နေပါတယ်…' : reset ? 'စကားဝှက် ပြောင်းမယ်' : 'ဖုန်းနံပါတ် အတည်ပြုမယ်'}
-          </button>
-          <button className="account-secondary" type="button" disabled={seconds > 0} onClick={resend}>
-            {seconds > 0 ? seconds + ' စက္ကန့်အကြာတွင် ကုဒ်ပြန်ပို့နိုင်မည်' : 'ကုဒ် ပြန်ပို့မယ်'}
-          </button>
-        </fieldset>
-        {notice && !error && <p className="account-feedback" role="status">{notice}</p>}
-        {error && <p className="account-error" role="alert">{error}</p>}
-      </form>
-      <div className="account-links">
-        <Link to={restartPath}>{reset ? 'ကုဒ်အသစ် တောင်းဆိုမယ်' : 'အကောင့်ဖွင့်ရန် ပြန်စမယ်'}</Link>
-        <Link to="/login">အကောင့်ဝင်ရန် ပြန်မယ်</Link>
+    <section className="customer-auth">
+      <div className="customer-auth__switch">
+        <Link to={signup ? '/login' : '/signup'}>{signup ? 'အကောင့်ဝင်မယ်' : 'အကောင့်သစ်ဖွင့်မယ်'}</Link>
       </div>
-    </AuthPanel>
+      <h1>{title}</h1>
+      <p className="customer-auth__description">{signup
+        ? 'အကောင့်အသစ်ဖွင့်ဖို့ နာမည်၊ ဖုန်းနံပါတ်နဲ့ လျှို့ဝှက်နံပါတ်ကို ရိုက်ထည့်ပါ။'
+        : 'အကောင့်ထဲသို့ ပြန်လည်ဝင်ရောက်ရန် ဖုန်းနံပါတ်နဲ့ လျှို့ဝှက်နံပါတ်ကို ထည့်ပါ။'}</p>
+      <form className="customer-auth__form" onSubmit={onSubmit} aria-busy={pending}>
+        <fieldset disabled={pending}>
+          {signup && (
+            <label className="customer-auth__field">
+              <span><AuthIcon name="person" />နာမည်</span>
+              <input name="userName" autoComplete="name" placeholder="အကောင့်နာမည် ရိုက်ထည့်ပါ" required />
+            </label>
+          )}
+          <div className="customer-auth__field">
+            <label htmlFor={phoneId}><AuthIcon name="phone" />ဖုန်းနံပါတ်</label>
+            <input id={phoneId} name="phoneNumber" type="tel" autoComplete={signup ? 'tel' : 'username'}
+              defaultValue={signup ? undefined : prefilledPhone} placeholder="09xxxxxxxxx"
+              aria-describedby={signup ? phoneFormatId : undefined} required />
+            {signup && <small id={phoneFormatId}>09 နောက် ဂဏန်း ၉ လုံး ထည့်ပါ။</small>}
+          </div>
+          <div className="customer-auth__field">
+            <label htmlFor={passwordId}><AuthIcon name="key" />လျှို့ဝှက်နံပါတ်</label>
+            <div className="customer-auth__password">
+              <input id={passwordId} name="password" type={showPassword ? 'text' : 'password'} placeholder="လျှို့ဝှက်နံပါတ် ရိုက်ထည့်ပါ"
+                autoComplete={signup ? 'new-password' : 'current-password'} minLength={signup ? 6 : undefined} required />
+              <button type="button" onClick={() => setShowPassword((visible) => !visible)}
+                aria-label={showPassword ? 'လျှို့ဝှက်နံပါတ် ဖျောက်မယ်' : 'လျှို့ဝှက်နံပါတ် ပြမယ်'} aria-controls={passwordId}>
+                <AuthIcon name={showPassword ? 'eyeOff' : 'eye'} />
+              </button>
+            </div>
+          </div>
+          {signup && (
+            <div className="customer-auth__terms">
+              <input type="checkbox" name="terms" aria-label="စည်းမျဉ်းစည်းကမ်းနှင့် မူဝါဒများကို သဘောတူပါသည်" defaultChecked />
+              <span>အကောင့်ဖွင့်ရန်{' '}
+                <a href="https://komindiystore.com/terms-and-conditions" target="_blank" rel="noreferrer">စည်းမျဉ်းစည်းကမ်း</a>
+                {' နဲ့ '}<a href="https://komindiystore.com/privacy-policy" target="_blank" rel="noreferrer">မူဝါဒများ</a>
+                {' ကို သဘောတူရန် လိုအပ်ပါတယ်။'}</span>
+            </div>
+          )}
+          {error && <p className="customer-auth__error" role="alert">{error}</p>}
+          <button className="customer-auth__submit" type="submit">{pending ? 'လုပ်ဆောင်နေပါတယ်…' : title}</button>
+        </fieldset>
+      </form>
+      {registeredPhone && (
+        <ModalDialog className="customer-auth__success" titleId={successTitleId} onClose={goToLogin}>
+          <span className="customer-auth__check" aria-hidden="true">✓</span>
+          <h2 id={successTitleId}>အကောင့်ဖွင့်ပြီးပါပြီ</h2>
+          <p>ဆက်လက်အသုံးပြုရန် အကောင့်ဝင်ပါ။</p>
+          <button className="customer-auth__submit" type="button" onClick={goToLogin}>အကောင့်ဝင်မယ်</button>
+        </ModalDialog>
+      )}
+    </section>
   )
 }

@@ -169,7 +169,7 @@ export function ProfileEditForm({ panel, account, onClose, standalone = false, a
           )}
           {panel === 'logout' && (
             <p className="profile-dialog__hint">
-              {demo ? 'စမ်းသပ်အကောင့်မှ ထွက်မလား။' : 'အကောင့်မှ ထွက်မလား။'} စျေးခြင်းနဲ့ သိမ်းထားတဲ့ ပစ္စည်းတွေကို ဆက်သုံးနိုင်ပါတယ်။
+              {demo ? 'စမ်းသပ်အကောင့်မှ ထွက်မလား။' : 'အကောင့်မှ ထွက်မလား။'} ပြန်ဝင်တဲ့အခါ ဒီအကောင့်ရဲ့ စျေးခြင်းနဲ့ သိမ်းထားတဲ့ ပစ္စည်းတွေကို ပြန်ကြည့်နိုင်ပါတယ်။
             </p>
           )}
           <div className="profile-dialog__actions">

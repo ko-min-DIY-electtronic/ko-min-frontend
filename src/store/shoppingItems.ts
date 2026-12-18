@@ -13,6 +13,7 @@ export interface CartItem extends ShoppingItem {
 export interface ShoppingData {
   cart: CartItem[]
   favorites: ShoppingItem[]
+  reconciledOrderIds?: string[]
 }
 
 export type ShoppingAction =
@@ -156,6 +157,10 @@ export function restoreShopping(raw: string): ShoppingData {
     throw new Error('Unsupported saved shopping data')
   }
 
-  const { cart, favorites } = saved as Record<string, unknown>
-  return { cart: readItems(cart, readCartItem), favorites: readItems(favorites, readItem) }
+  const { cart, favorites, reconciledOrderIds } = saved as Record<string, unknown>
+  return {
+    cart: readItems(cart, readCartItem), favorites: readItems(favorites, readItem),
+    reconciledOrderIds: Array.isArray(reconciledOrderIds)
+      ? reconciledOrderIds.filter((id): id is string => typeof id === 'string' && /^[a-f\d]{24}$/i.test(id)) : undefined,
+  }
 }
