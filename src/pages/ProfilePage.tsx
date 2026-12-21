@@ -1,6 +1,7 @@
 import { type ReactNode, useState } from 'react'
-import { Link } from 'react-router'
+import Link from '../components/StoreLink'
 import { useCustomerSession, useProfileAccount } from '../auth/session'
+import LoadingSpinner from '../components/LoadingSpinner'
 import PageHeading from '../components/PageHeading'
 import ProfileDialog, { type ProfilePanel } from '../components/ProfileDialogs'
 import './ProfilePage.css'
@@ -46,7 +47,7 @@ export default function ProfilePage() {
     <section className="profile-page">
       <header className="store-tab-header profile-page__header"><PageHeading title="မိမိအကောင့်" /></header>
 
-      {checking ? <p role="status">အကောင့် စစ်ဆေးနေပါတယ်…</p>
+      {checking ? <LoadingSpinner label="အကောင့် စစ်ဆေးနေပါတယ်…" />
         : account ? (
           <div className="account-menu">
             {account.kind === 'demo' && <p className="profile-summary__demo">စမ်းသပ်အကောင့်</p>}

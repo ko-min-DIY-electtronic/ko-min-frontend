@@ -1,4 +1,5 @@
-import { Link, useLocation, useNavigate, useOutletContext, useParams } from 'react-router'
+import { useLocation, useNavigate, useOutletContext, useParams } from 'react-router'
+import Link from '../components/StoreLink'
 import CategorySearchField from '../components/CategorySearchField'
 import PageHeading from '../components/PageHeading'
 import WindowedProductGrid from '../components/WindowedProductGrid'

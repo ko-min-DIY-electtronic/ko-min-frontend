@@ -1,4 +1,5 @@
-import { Link, useOutletContext } from 'react-router'
+import { useOutletContext } from 'react-router'
+import Link from '../components/StoreLink'
 import BrowseProductCard from '../components/BrowseProductCard'
 import HomeBanner from '../components/HomeBanner'
 import PageHeading, { storeName } from '../components/PageHeading'

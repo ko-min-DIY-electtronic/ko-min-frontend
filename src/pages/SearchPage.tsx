@@ -1,5 +1,7 @@
 import { type FormEvent, useState } from 'react'
-import { Link, Navigate, useLocation, useNavigate, useOutletContext, useSearchParams } from 'react-router'
+import { Navigate, useLocation, useNavigate, useOutletContext, useSearchParams } from 'react-router'
+import Link from '../components/StoreLink'
+import { shouldCrossfadePage } from '../utils/shouldCrossfadePage'
 import PageHeading from '../components/PageHeading'
 import WindowedProductGrid from '../components/WindowedProductGrid'
 import type { Catalog } from '../data/products'
@@ -52,7 +54,7 @@ export default function SearchPage() {
     const next = new URLSearchParams()
     if (query) next.set('query', query)
     if (category) next.set('category', category)
-    void navigate({ pathname: '/search-results', search: next.toString() }, { state: { fromSearchForm: true } })
+    void navigate({ pathname: '/search-results', search: next.toString() }, { state: { fromSearchForm: true }, viewTransition: shouldCrossfadePage() })
   }
 
   return (

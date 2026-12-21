@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react'
-import { Link, useNavigate, useOutletContext, useParams } from 'react-router'
+import { useNavigate, useOutletContext, useParams } from 'react-router'
+import Link from '../components/StoreLink'
+import LoadingSpinner from '../components/LoadingSpinner'
 import CatalogImage from '../components/CatalogImage'
 import CategorySearchField from '../components/CategorySearchField'
 import PageHeading from '../components/PageHeading'
@@ -136,7 +138,7 @@ function BannerLookup({ id, products }: { id: string; products: Product[] }) {
           <p role="status">ကြော်ငြာ မတွေ့ပါ</p>
           <Link className="store-button" to="/">ပင်မသို့ ပြန်သွားမယ်</Link>
         </div>
-      ) : <p className="collection-page__empty" role="status">ခဏစောင့်ပါ…</p>}
+      ) : <LoadingSpinner label="ခဏစောင့်ပါ…" />}
     </section>
   )
 }

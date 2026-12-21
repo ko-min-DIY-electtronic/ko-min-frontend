@@ -1,8 +1,10 @@
 import { type FormEvent, useId, useState } from 'react'
-import { Link, Navigate, Outlet, useLocation, useNavigate } from 'react-router'
+import { Navigate, Outlet, useLocation, useNavigate } from 'react-router'
+import Link from '../components/StoreLink'
 import { type CustomerSession, customerRequest, isValidPhone, isValidSignupPhone, normalizePhone, signupPhoneFormatMessage } from '../auth/customerApi'
 import { useCustomerSession } from '../auth/session'
 import { useAuthAction } from '../auth/useAuthAction'
+import LoadingSpinner from '../components/LoadingSpinner'
 import ModalDialog from '../components/ModalDialog'
 import './CustomerAuth.css'
 
@@ -26,8 +28,8 @@ function AuthIcon({ name }: { name: keyof typeof icons }) {
 export function CustomerAuthLayout() {
   const { checking, session } = useCustomerSession()
   const { state } = useLocation()
-  if (checking) return <section className="customer-auth"><p role="status">အကောင့် စစ်ဆေးနေပါတယ်…</p></section>
-  if (session) return <Navigate to={state?.returnToCheckout === true ? '/kpay-success' : '/profile'} replace />
+  if (checking) return <section className="customer-auth"><LoadingSpinner label="အကောင့် စစ်ဆေးနေပါတယ်…" /></section>
+  if (session) return <Navigate to={state?.returnToCheckout === true ? '/kpay-success' : '/'} replace />
   return <Outlet />
 }
 
@@ -78,10 +80,7 @@ export function CustomerCredentialsPage({ mode }: { mode: 'login' | 'signup' }) 
 
     void run(
       (signal) => customerRequest<{ session: CustomerSession }>('login', { body: { phoneNumber, password }, signal }),
-      ({ session }) => {
-        establish(session)
-        if (state?.returnToCheckout !== true) void navigate('/', { replace: true })
-      },
+      ({ session }) => establish(session),
     )
   }
 
@@ -130,7 +129,7 @@ export function CustomerCredentialsPage({ mode }: { mode: 'login' | 'signup' }) 
             </div>
           )}
           {error && <p className="customer-auth__error" role="alert">{error}</p>}
-          <button className="customer-auth__submit" type="submit">{pending ? 'လုပ်ဆောင်နေပါတယ်…' : title}</button>
+          <button className="customer-auth__submit" type="submit">{pending ? <LoadingSpinner label="လုပ်ဆောင်နေပါတယ်…" inline /> : title}</button>
         </fieldset>
       </form>
       {registeredPhone && (

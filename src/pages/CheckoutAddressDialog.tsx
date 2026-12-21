@@ -1,8 +1,9 @@
 import { type FormEvent, useEffect, useId, useRef, useState } from 'react'
-import { Link } from 'react-router'
+import Link from '../components/StoreLink'
 import { authMessage, CustomerAuthError, customerRequest, type CustomerSession, type ShippingAddress } from '../auth/customerApi'
 import { useCustomerSession } from '../auth/session'
 import { useAuthAction } from '../auth/useAuthAction'
+import LoadingSpinner from '../components/LoadingSpinner'
 
 const detailIcons = {
   person: 'M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2 M16 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0Z',
@@ -165,14 +166,14 @@ export default function CheckoutAddressPage({ address: savedAddress, onClose, on
                 setLoadAttempt((count) => count + 1)
               }}>ပြန်ဖတ်မယ်</button>
             </div>
-          ) : !locations ? <p role="status">မြို့နဲ့ မြို့နယ် စာရင်း ဖတ်နေပါတယ်…</p>
+          ) : !locations ? <LoadingSpinner label="မြို့နဲ့ မြို့နယ် စာရင်း ဖတ်နေပါတယ်…" />
             : !cities.length && <p role="status">မြို့နဲ့ မြို့နယ် စာရင်း မရှိသေးပါ</p>}
           {error && <p className="checkout-submit-error" role="alert">{error}</p>}
         </fieldset>
         <div className="checkout-bottom-bar checkout-address-page__actions">
           <button className="checkout-bottom-bar__back" type="button" disabled={pending} onClick={cancel}>မလုပ်တော့ပါ</button>
           <button className="checkout-bottom-bar__primary" type="submit" disabled={pending || !cities.length}>
-            {pending ? 'သိမ်းနေပါတယ်…' : savedAddress ? 'သိမ်းမယ်' : title}
+            {pending ? <LoadingSpinner label="သိမ်းနေပါတယ်…" inline /> : savedAddress ? 'သိမ်းမယ်' : title}
           </button>
         </div>
       </form>

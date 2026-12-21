@@ -14,6 +14,51 @@
   transform: none;
 }
 
+.store-loading {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 4rem;
+}
+
+.store-loading--inline {
+  display: inline-flex;
+  min-height: 0;
+  vertical-align: middle;
+}
+
+.store-loading__circle {
+  width: 1.75rem;
+  height: 1.75rem;
+  border: 2px solid transparent;
+  border-top-color: currentColor;
+  border-right-color: currentColor;
+  border-radius: 50%;
+  animation: store-loading-spin 750ms linear infinite;
+}
+
+.store-loading--inline .store-loading__circle {
+  width: 1.2em;
+  height: 1.2em;
+}
+
+.store-loading__label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+@keyframes store-loading-spin {
+  to { transform: rotate(360deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .store-loading__circle { animation: none; }
+}
+
 .store-header {
   --store-nav-transition: 180ms ease-out;
   padding-block-start: env(safe-area-inset-top);
@@ -324,5 +369,24 @@
   .store-header,
   .store-nav {
     transition: none;
+  }
+}
+
+::view-transition {
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  ::view-transition-group(root) {
+    animation-duration: 240ms;
+    animation-timing-function: ease-in-out;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(root),
+  ::view-transition-old(root),
+  ::view-transition-new(root) {
+    animation-duration: 0s;
   }
 }

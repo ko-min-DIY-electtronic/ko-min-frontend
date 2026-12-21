@@ -1,4 +1,5 @@
 import { NavLink } from 'react-router'
+import { shouldCrossfadePage } from '../utils/shouldCrossfadePage'
 import { cartItemCount } from '../store/shoppingItems'
 import { useShopping } from '../store/shoppingStore'
 
@@ -97,6 +98,7 @@ export default function StoreNavigation() {
           <NavLink
             key={to}
             to={to}
+            viewTransition={shouldCrossfadePage()}
             end={icon !== 'category'}
             className="store-nav__link"
             aria-label={showCount ? label + '၊ ပစ္စည်း ' + cartCount + ' ခု' : label}

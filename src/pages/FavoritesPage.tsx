@@ -1,4 +1,4 @@
-import { Link } from 'react-router'
+import Link from '../components/StoreLink'
 import CatalogImage from '../components/CatalogImage'
 import FavoriteIcon from '../components/FavoriteIcon'
 import PageHeading from '../components/PageHeading'

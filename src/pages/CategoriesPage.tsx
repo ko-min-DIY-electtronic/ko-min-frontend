@@ -1,4 +1,5 @@
-import { Link, useOutletContext } from 'react-router'
+import { useOutletContext } from 'react-router'
+import Link from '../components/StoreLink'
 import CategorySearchField from '../components/CategorySearchField'
 import PageHeading from '../components/PageHeading'
 import type { Catalog } from '../data/products'

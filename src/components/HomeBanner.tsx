@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react'
-import { Link } from 'react-router'
+import Link from './StoreLink'
 import fallbackImage from '../assets/komin-banner.jpg'
 import type { Banner } from '../data/products'
 import CatalogImage from './CatalogImage'

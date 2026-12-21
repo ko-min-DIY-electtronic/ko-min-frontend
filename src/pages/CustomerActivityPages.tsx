@@ -1,7 +1,9 @@
 import { type FormEvent, useEffect, useRef, useState } from 'react'
-import { Link, useParams } from 'react-router'
+import { useParams } from 'react-router'
+import Link from '../components/StoreLink'
 import { CustomerAuthError, customerRequest } from '../auth/customerApi'
 import { useCustomerSession } from '../auth/session'
+import LoadingSpinner from '../components/LoadingSpinner'
 import PageHeading from '../components/PageHeading'
 import { sampleOrders } from '../data/sampleOrders'
 import { formatCatalogCurrency } from '../utils/currency'
@@ -53,7 +55,7 @@ function useCustomerResource<T>(action: string, scope: string | undefined) {
 }
 
 function Status({ error, retry }: { error?: string; retry: () => void }) {
-  if (!error) return <p role="status">အချက်အလက် ရယူနေပါတယ်…</p>
+  if (!error) return <LoadingSpinner label="အချက်အလက် ရယူနေပါတယ်…" />
   if (error === 'order-unavailable') return <p role="status">အမှာစာ မတွေ့ပါ</p>
   return <><p role="alert">အချက်အလက် ရယူလို့ မရသေးပါ</p><button className="account-secondary" type="button" onClick={retry}>ပြန်စမ်းမယ်</button></>
 }
@@ -95,7 +97,7 @@ export function OrderHistoryPage() {
     <section className="profile-page">
       <ActivityHeader title="မှာယူမှု အနှစ်ချုပ်" to="/profile" label="မိမိအကောင့်သို့ ပြန်မယ်" />
       {demoProfile && !session && <p>နမူနာ အမှာစာများ</p>}
-      {checking ? <p role="status">အကောင့် စစ်ဆေးနေပါတယ်…</p>
+      {checking ? <LoadingSpinner label="အကောင့် စစ်ဆေးနေပါတယ်…" />
         : !session && !demoProfile ? <p><Link to="/login">အကောင့်ဝင်မယ်</Link></p>
         : orders ? (
           orders.length ? <ul className="account-records">
@@ -134,7 +136,7 @@ export function OrderDetailPage() {
           <ul>{order.items.map(({ name, quantity, price }, index) => <li key={name + index}>{name} · {quantity} ခု · {formatCatalogCurrency(price)}</li>)}</ul>
           {order.total !== null && <strong>စုစုပေါင်း · {formatCatalogCurrency(order.total)}</strong>}
         </div>
-      ) : checking ? <p role="status">အကောင့် စစ်ဆေးနေပါတယ်…</p>
+      ) : checking ? <LoadingSpinner label="အကောင့် စစ်ဆေးနေပါတယ်…" />
         : session && validId ? <Status error={lookup.error} retry={lookup.reload} />
         : <p role="status">အမှာစာ မတွေ့ပါ</p>}
     </section>
@@ -177,7 +179,7 @@ export function ChatPage() {
   return (
     <section className="profile-page">
       <ActivityHeader title="Chat" to="/profile" label="မိမိအကောင့်သို့ ပြန်မယ်" />
-      {checking ? <p role="status">အကောင့် စစ်ဆေးနေပါတယ်…</p> : !session ? (
+      {checking ? <LoadingSpinner label="အကောင့် စစ်ဆေးနေပါတယ်…" /> : !session ? (
         <p>{demoProfile && 'စမ်းသပ်အကောင့်မှ Chat ကို ဖွင့်ရန် '}<Link to="/login">အကောင့်ဝင်မယ်</Link></p>
       ) : (
         <>

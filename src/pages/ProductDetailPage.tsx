@@ -1,5 +1,6 @@
 import { useEffect, useId, useState } from 'react'
 import { useLocation, useNavigate, useParams } from 'react-router'
+import LoadingSpinner from '../components/LoadingSpinner'
 import FavoriteToggle from '../components/FavoriteToggle'
 import ModalDialog from '../components/ModalDialog'
 import { storeName } from '../components/PageHeading'
@@ -157,7 +158,7 @@ function ProductDetails({ code }: { code: string }) {
       </header>
       {product ? <Purchase product={product} onContinue={back} /> : (
         <div className="product-detail__message">
-          {state.status === 'loading' && <p role="status">ပစ္စည်း အချက်အလက် ရယူနေပါတယ်…</p>}
+          {state.status === 'loading' && <LoadingSpinner label="ပစ္စည်း အချက်အလက် ရယူနေပါတယ်…" />}
           {state.status === 'missing' && <p>ပစ္စည်း မတွေ့ပါ</p>}
           {state.status === 'error' && (
             <>

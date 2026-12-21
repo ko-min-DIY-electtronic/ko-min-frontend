@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Outlet } from 'react-router'
+import LoadingSpinner from '../components/LoadingSpinner'
 import PageHeading from '../components/PageHeading'
 import { type Catalog, loadCatalog } from '../data/products'
 
@@ -30,7 +31,7 @@ export default function CatalogLayout() {
     <section className="store-page">
       <PageHeading title="ပစ္စည်းစာရင်း" />
       {state.status === 'loading' ? (
-        <p role="status">ပစ္စည်းများ ဖွင့်နေပါသည်…</p>
+        <LoadingSpinner label="ပစ္စည်းများ ဖွင့်နေပါသည်…" />
       ) : (
         <>
           <p role="alert">ပစ္စည်းစာရင်းကို မဖွင့်နိုင်သေးပါ</p>

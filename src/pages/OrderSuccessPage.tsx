@@ -1,4 +1,4 @@
-import { Link } from 'react-router'
+import Link from '../components/StoreLink'
 import PageHeading from '../components/PageHeading'
 import { formatCatalogCurrency } from '../utils/currency'
 

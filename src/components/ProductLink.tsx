@@ -1,5 +1,6 @@
 import type { ComponentProps } from 'react'
-import { Link, useLocation } from 'react-router'
+import { useLocation } from 'react-router'
+import Link from './StoreLink'
 import { rememberProductLink } from '../utils/productReturn'
 
 type ProductLinkProps = Omit<ComponentProps<typeof Link>, 'to' | 'state'> & {

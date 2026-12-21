@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
-import { Link, Navigate } from 'react-router'
+import { Navigate } from 'react-router'
+import Link from '../components/StoreLink'
 import { CustomerAuthError, customerRequest } from '../auth/customerApi'
 import { useCustomerSession } from '../auth/session'
 import PageHeading from '../components/PageHeading'

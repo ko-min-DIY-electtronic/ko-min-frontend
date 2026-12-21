@@ -1,8 +1,10 @@
 import { type ReactNode, useId, useState } from 'react'
-import { Link, useNavigate, useParams } from 'react-router'
+import { useNavigate, useParams } from 'react-router'
+import Link from '../components/StoreLink'
 import { CustomerAuthError, customerRequest, formatShippingAddress, type CustomerSession, type ShippingAddress } from '../auth/customerApi'
 import { useCustomerSession, useProfileAccount } from '../auth/session'
 import { useAuthAction } from '../auth/useAuthAction'
+import LoadingSpinner from '../components/LoadingSpinner'
 import ModalDialog from '../components/ModalDialog'
 import PageHeading from '../components/PageHeading'
 import ProfileDialog, { ProfileEditForm } from '../components/ProfileDialogs'
@@ -68,7 +70,7 @@ export function AccountDetailPage() {
     <section className="account-management">
       <BackHeader title="မိမိအကောင့် အသေးစိတ်" to="/profile" label="မိမိအကောင့်သို့ ပြန်မယ်" />
       <div className="account-management__content">
-        {checking ? <p role="status">အကောင့် စစ်ဆေးနေပါတယ်…</p>
+        {checking ? <LoadingSpinner label="အကောင့် စစ်ဆေးနေပါတယ်…" />
           : account && user ? (
             <ul className="account-management__list account-detail-list">
               <AccountDetailCard title="နာမည်" value={user.name} icon="person" action="ပြင်မယ်" onEdit={() => open('name')} />
@@ -137,7 +139,7 @@ export function AddressListPage() {
       <BackHeader title="နေရပ် လိပ်စာ" to="/profile" label="မိမိအကောင့်သို့ ပြန်မယ်"
         action={account && <Link className="account-management__action account-management__add" to="/address/new">လိပ်စာ အသစ်ထည့်မယ်</Link>} />
       <div className="account-management__content">
-        {checking ? <p role="status">လိပ်စာများ စစ်ဆေးနေပါတယ်…</p> : account ? (
+        {checking ? <LoadingSpinner label="လိပ်စာများ စစ်ဆေးနေပါတယ်…" /> : account ? (
           <>
             <ul className="account-management__list saved-address-list">
               {addresses.map((address) => (
@@ -190,7 +192,7 @@ export function AddressEditPage() {
     <section className="account-management">
       <BackHeader title={creating ? 'လိပ်စာအသစ် ထည့်မယ်' : 'လိပ်စာ ပြင်မယ်'} to="/address" label="လိပ်စာစာရင်းသို့ ပြန်မယ်" />
       <div className="account-management__content">
-        {checking ? <p role="status">လိပ်စာ စစ်ဆေးနေပါတယ်…</p> : !account ? (
+        {checking ? <LoadingSpinner label="လိပ်စာ စစ်ဆေးနေပါတယ်…" /> : !account ? (
           <Link className="account-primary" to="/login">အကောင့်ဝင်မယ်</Link>
         ) : account.kind === 'demo' && creating ? (
           <ProfileEditForm panel="shipping" account={account} standalone onClose={close} />

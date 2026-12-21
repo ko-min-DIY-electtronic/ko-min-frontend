@@ -1,8 +1,10 @@
 import { type FormEvent, type ReactNode, useEffect, useRef, useState } from 'react'
-import { Link, Navigate, useLocation, useMatch, useNavigate } from 'react-router'
+import { Navigate, useLocation, useMatch, useNavigate } from 'react-router'
+import Link from '../components/StoreLink'
 import { authMessage, CustomerAuthError, customerRequest, formatShippingAddress, isValidPhone, type DeliveryQuote } from '../auth/customerApi'
 import { useCustomerSession } from '../auth/session'
 import { useAuthAction } from '../auth/useAuthAction'
+import LoadingSpinner from '../components/LoadingSpinner'
 import CatalogImage from '../components/CatalogImage'
 import PageHeading from '../components/PageHeading'
 import CheckoutAddressPage, { CheckoutDetailIcon } from './CheckoutAddressDialog'
@@ -497,7 +499,7 @@ function CheckoutFlow() {
   }
 
   if (kbzpayReturn) {
-    if (checking) return <p role="status">အကောင့် စစ်ဆေးနေပါတယ်…</p>
+    if (checking) return <LoadingSpinner label="အကောင့် စစ်ဆေးနေပါတယ်…" />
     return (
       <section className="checkout-page checkout-flow">
         <PageHeading title="အော်ဒါ အခြေအနေ စစ်ပါ" />
@@ -508,7 +510,7 @@ function CheckoutFlow() {
   }
 
   if (addingAddress) {
-    if (checking) return <p role="status">အကောင့် စစ်ဆေးနေပါတယ်…</p>
+    if (checking) return <LoadingSpinner label="အကောင့် စစ်ဆေးနေပါတယ်…" />
     if (!session || !cart.length) return <Navigate to="/checkout" replace />
 
     return (
@@ -637,7 +639,7 @@ function CheckoutFlow() {
       ) : (
         <>
           <form id="checkout-delivery-form" className="checkout-grid checkout-contact" noValidate onSubmit={reviewDelivery}>
-            {checking ? <p role="status">အကောင့် စစ်ဆေးနေပါတယ်…</p> : session ? (
+            {checking ? <LoadingSpinner label="အကောင့် စစ်ဆေးနေပါတယ်…" /> : session ? (
               <>
                 <section className="checkout-delivery-section" aria-labelledby="checkout-contact-title">
                   <h3 id="checkout-contact-title">ဆက်သွယ်ရန်</h3>
@@ -719,7 +721,7 @@ function CheckoutFlow() {
           )}
           {step === 1 ? (
             <button className="checkout-bottom-bar__primary" type="submit" form="checkout-delivery-form" disabled={checking || quoteAction.pending}>
-              {quoteAction.pending ? 'ပို့ဆောင်ခ တွက်နေပါတယ်…' : 'မှန်ကန်ပါတယ်'}
+              {quoteAction.pending ? <LoadingSpinner label="ပို့ဆောင်ခ တွက်နေပါတယ်…" inline /> : 'မှန်ကန်ပါတယ်'}
             </button>
           ) : step === 2 ? (
             <button className="checkout-bottom-bar__primary" type="button" disabled={quote === null} onClick={(event) => {
@@ -730,7 +732,7 @@ function CheckoutFlow() {
             <button className="checkout-bottom-bar__primary" type="submit" form="checkout-payment-form" disabled={!payment || quote === null}>ငွေပေးချေမယ်</button>
           ) : (
             <button className="checkout-bottom-bar__primary" type="button" disabled={submitting || !payment || quote === null} onClick={() => { void placeOrder() }}>
-              {submitting ? 'အော်ဒါ တင်နေပါတယ်…' : 'အော်ဒါ တင်မယ်'}
+              {submitting ? <LoadingSpinner label="အော်ဒါ တင်နေပါတယ်…" inline /> : 'အော်ဒါ တင်မယ်'}
             </button>
           )}
         </div>
