@@ -2,7 +2,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { Plugin } from 'vite'
 import { kbzpayRedirectFields, trustedKbzpayPaymentUrl } from '../src/utils/kbzpayUrl.ts'
 
-const prefix = '/api/customer-auth/'
+export const customerAuthPrefix = '/api/customer-auth/'
 const cookieName = '__Host-komin-customer'
 const postFields = {
   login: ['phoneNumber', 'password'],
@@ -93,11 +93,13 @@ function isLoopback(host: string) {
   return host === 'localhost' || host === '127.0.0.1' || host === '[::1]'
 }
 
-function trustedPost(req: IncomingMessage) {
+function trustedPost(req: IncomingMessage, trustForwardedHttps: boolean) {
   try {
     const origin = new URL(req.headers.origin ?? '')
     if (origin.host.toLowerCase() !== req.headers.host?.toLowerCase()) return false
-    if ((req.socket as { encrypted?: boolean }).encrypted) return origin.protocol === 'https:'
+    const https = (req.socket as { encrypted?: boolean }).encrypted
+      || (trustForwardedHttps && req.headers['x-forwarded-proto'] === 'https')
+    if (https) return origin.protocol === 'https:'
 
     const remote = req.socket.remoteAddress
     return origin.protocol === 'http:' && isLoopback(origin.hostname)
@@ -156,11 +158,12 @@ function failureCode(action: AuthAction, status: number, payload: RecordValue | 
   return status >= 500 ? 'unavailable' : 'request-failed'
 }
 
-export function customerAuthPlugin(
+export function createCustomerAuthHandler(
   configuredBase: string | undefined,
   kbzpayOrdersEnabled = false,
   localDeliveryWeightStep?: string,
-): Plugin {
+  { trustForwardedHttps = false }: { trustForwardedHttps?: boolean } = {},
+) {
   const apiBase = configuredBase?.trim().replace(/\/+$/, '')
   if (localDeliveryWeightStep && localDeliveryWeightStep !== '1' && localDeliveryWeightStep !== '0.5') {
     throw new Error('KOMIN_LOCAL_DELIVERY_WEIGHT_STEP_KG must be 1 or 0.5')
@@ -720,7 +723,7 @@ export function customerAuthPlugin(
       json(res, 405, { code: 'request-failed' })
       return
     }
-    if (!trustedPost(req)) {
+    if (!trustedPost(req, trustForwardedHttps)) {
       json(res, 403, { code: 'secure-origin-required' })
       return
     }
@@ -792,16 +795,30 @@ export function customerAuthPlugin(
     json(res, 200, { session })
   }
 
+  return async function customerAuth(req: IncomingMessage, res: ServerResponse, action: string) {
+    try {
+      await handle(req, res, action)
+    } catch {
+      if (!res.headersSent) json(res, 502, { code: 'unavailable' })
+    }
+  }
+}
+
+export function customerAuthPlugin(
+  configuredBase: string | undefined,
+  kbzpayOrdersEnabled = false,
+  localDeliveryWeightStep?: string,
+): Plugin {
+  const handle = createCustomerAuthHandler(configuredBase, kbzpayOrdersEnabled, localDeliveryWeightStep)
+
   function middleware(req: IncomingMessage, res: ServerResponse, next: () => void) {
     const path = req.url?.split('?')[0] ?? ''
-    if (!path.startsWith(prefix)) {
+    if (!path.startsWith(customerAuthPrefix)) {
       next()
       return
     }
 
-    void handle(req, res, path.slice(prefix.length)).catch(() => {
-      if (!res.headersSent) json(res, 502, { code: 'unavailable' })
-    })
+    void handle(req, res, path.slice(customerAuthPrefix.length))
   }
 
   return {

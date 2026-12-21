@@ -30,4 +30,8 @@ Vite dev and preview mount the same-origin `/api/customer-auth/` handler. It for
 
 Serve the Vite `dist` directory. Configure the static host to serve `index.html` for client-side routes such as `/product/pb1` or `/profile`, while serving existing static assets normally.
 
-Serve `/api/customer-auth/*` through a same-origin HTTPS auth handler alongside the storefront for customer account features. The dev and preview adapter lives in `server/customerAuth.ts`.
+On Vercel, `vercel.json` rewrites `/api/customer-auth/*` to the Node.js function in `api/customer-auth.ts`. The function and Vite use the same customer API handler and cookie format.
+
+Set `VITE_API_BASE_URL` in the Vercel deployment environment for both the storefront build and the function. Leave `KOMIN_KBZPAY_ORDER_ENABLED=false` until the live order contract is confirmed, then set it to `true` for the deployment that should create live orders. Redeploy after changing either value.
+
+A signed-out request to `/api/customer-auth/session` on the deployed domain should return HTTP 200 with `{"session":null}`.
