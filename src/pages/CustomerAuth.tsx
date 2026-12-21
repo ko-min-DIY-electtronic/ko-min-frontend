@@ -25,8 +25,9 @@ function AuthIcon({ name }: { name: keyof typeof icons }) {
 
 export function CustomerAuthLayout() {
   const { checking, session } = useCustomerSession()
+  const { state } = useLocation()
   if (checking) return <section className="customer-auth"><p role="status">အကောင့် စစ်ဆေးနေပါတယ်…</p></section>
-  if (session) return <Navigate to="/profile" replace />
+  if (session) return <Navigate to={state?.returnToCheckout === true ? '/kpay-success' : '/profile'} replace />
   return <Outlet />
 }
 
@@ -79,11 +80,7 @@ export function CustomerCredentialsPage({ mode }: { mode: 'login' | 'signup' }) 
       (signal) => customerRequest<{ session: CustomerSession }>('login', { body: { phoneNumber, password }, signal }),
       ({ session }) => {
         establish(session)
-        if (state?.returnToCheckout === true) {
-          void navigate('/checkout', { replace: true, state: { kbzpayReturn: true } })
-        } else {
-          void navigate('/', { replace: true })
-        }
+        if (state?.returnToCheckout !== true) void navigate('/', { replace: true })
       },
     )
   }

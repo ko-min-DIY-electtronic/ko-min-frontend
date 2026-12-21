@@ -162,6 +162,8 @@ Step 1 ၏ `လိပ်စာ ထည့်မယ်` မှ `/checkout/add-addr
 ### KBZPay Web integration — အဆင့် ၄၊ Payment status နှင့် cart
 
 - Browser က `/kpay-success` သို့ ပြန်လာလျှင် မူလ pending order ID ပါသော `/api/customer-auth/orders/{orderId}` ကို ဖတ်သည်။ Return URL ၏ status သို့မဟုတ် order ID ကို ငွေချေမှု အတည်ပြုချက်အဖြစ် မသုံးပါ။ Pending ကို ၃ စက္ကန့်ခြား အများဆုံး အကြိမ် ၂၀ ထပ်စစ်ပြီး လိုအပ်လျှင် ကိုယ်တိုင် ပြန်စစ်နိုင်သည်။ Browser Back ဖြင့် ပြန်လာသည့်အခါလည်း စစ်ဆေးသည်။
+- Embedded WebView မှာ Ecommerce App ရဲ့ `kominOpenKbzpay` bridge က signed payment URL ကို system browser ဖြင့် ဖွင့်ပေးပြီး App ပြန်ပေါ်လာချိန်တွင် မူလ storefront origin ပေါ်က `/kpay-success` ကို ဖွင့်ပေးသည်။ အခြား host များက `/kpay-success` သို့မဟုတ် `/payment_result` ကို ဖွင့်နိုင်သည်။ မူလ checkout ကို ဆက်သုံးပြီး WebView foreground event မရသည့်အခါ `window.dispatchEvent(new Event('komin:kbzpay-return'))` ကို ခေါ်နိုင်သည်။ Order ID နှင့် payment status ကို event ထဲ ဖြည့်ပေးရန် မလိုပါ။
+- ငွေချေမှု အတည်ပြု/ပယ်ဖျက်ရလဒ်ကို ပြပြီးနောက်မှ WebView return route ရောက်လာလျှင်လည်း တူညီသော customer နှင့် storefront origin အတွက် နောက်ဆုံးသိမ်းထားသည့် order ID ဖြင့် result ကို ပြန်စစ်သည်။ ပုံမှန် checkout က ပြီးဆုံးထားသည့် အော်ဒါကို ကျော်ပြီး အော်ဒါအသစ် စတင်နိုင်သည်။
 - Backend က တူညီသော order ID၊ KPay method နှင့် ကျသင့်ငွေတို့ကို ပြန်ပေးပြီး paid status ရမှ ဝယ်ထားတဲ့ ပစ္စည်းအရေအတွက်ကို cart မှ တစ်ကြိမ်သာ နုတ်သည်။ Pending၊ cancelled သို့မဟုတ် status မစစ်နိုင်သောအော်ဒါများအတွက် cart ကို ထားသည်။
 - **Local QA** — Return URL မှ status မှားပေးသည်ကို မယုံခြင်း၊ pending မှ confirmed သို့ polling ဖြင့် ပြောင်းခြင်း၊ ဝယ်ထားသည့် အရေအတွက်သာ နုတ်ခြင်း၊ အော်ဒါဟောင်းကို ပြန်စစ်ရာတွင် ထပ်မနုတ်ခြင်းနှင့် cancelled cart ဆက်ရှိခြင်းတို့ကို browser ဖြင့် စစ်ပြီး။
 

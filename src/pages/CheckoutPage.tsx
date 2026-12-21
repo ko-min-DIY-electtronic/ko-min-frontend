@@ -11,6 +11,7 @@ import { type CartItem, cartAmount, cartUnitPrice } from '../store/shoppingItems
 import { useShopping, useShoppingStore } from '../store/shoppingStore'
 import { formatCatalogCurrency } from '../utils/currency'
 import { trustedKbzpayPaymentUrl } from '../utils/kbzpayUrl'
+import { getKbzpayWebViewOpener } from '../utils/kbzpayWebView'
 import './CheckoutPage.css'
 
 interface DeliveryDetails {
@@ -32,12 +33,13 @@ type DemoPayment = keyof typeof paymentOptions
 type CheckoutStep = 1 | 2 | 3 | 4
 type OrderAttempt = 'submitting' | PendingKbzpayOrder | null
 
-function readOrderAttempt(key: string | null): OrderAttempt {
+function readOrderAttempt(key: string | null, includeSettled = false): OrderAttempt {
   if (!key) return null
   try {
     const stored = localStorage.getItem(key)
     if (stored === 'submitting') return stored
     const order = stored ? JSON.parse(stored) : null
+    if (order?.settled === true && !includeSettled) return null
     if (typeof order?.orderId !== 'string' || !/^[a-f\d]{24}$/i.test(order.orderId)
       || typeof order.finalAmount !== 'number' || !Number.isFinite(order.finalAmount)) return null
     const items = Array.isArray(order.items) ? order.items.flatMap((item: unknown) => {
@@ -53,15 +55,16 @@ function readOrderAttempt(key: string | null): OrderAttempt {
   }
 }
 
-function readPaymentHref(key: string | null, attempt: OrderAttempt): string | null {
+type PaymentLink = { url: string; blocked: boolean; sentToApp?: boolean }
+
+function readPaymentLink(key: string | null, attempt: OrderAttempt): PaymentLink | null {
   if (!key || !attempt || attempt === 'submitting') return null
   try {
     const saved = sessionStorage.getItem(key)
     if (!saved) return null
-    // The previous checkout stored one plain URL per account while its single order was pending.
-    if (!saved.startsWith('{')) return trustedKbzpayPaymentUrl(saved)
-    const { orderId, url } = JSON.parse(saved)
-    return orderId === attempt.orderId ? trustedKbzpayPaymentUrl(url) : null
+    const { orderId, url, blocked } = JSON.parse(saved)
+    const href = trustedKbzpayPaymentUrl(url)
+    return orderId === attempt.orderId && href ? { url: href, blocked: blocked === true } : null
   } catch {
     return null
   }
@@ -69,6 +72,33 @@ function readPaymentHref(key: string | null, attempt: OrderAttempt): string | nu
 
 function isWaitingPaymentTab(tab: Window | null): tab is Window {
   try { return !!tab && !tab.closed && tab.location.href === 'about:blank' } catch { return false }
+}
+
+function openPaymentLink(key: string, orderId: string, url: string, tab?: Window | null): PaymentLink {
+  const openInWebView = getKbzpayWebViewOpener()
+  function saveLink(blocked: boolean) {
+    try {
+      sessionStorage.setItem(key, JSON.stringify({ orderId, url, blocked }))
+    } catch { /* The current page can still retry without session storage. */ }
+  }
+
+  saveLink(false)
+  try {
+    if (openInWebView) {
+      openInWebView(url)
+      // Native launches are asynchronous. Keep a fallback until the WebView returns.
+      return { url, blocked: false, sentToApp: true }
+    }
+    // Only an explicit retry may open a fresh tab after order creation.
+    const target = tab === undefined ? window.open('about:blank', '_blank') : tab
+    if (!isWaitingPaymentTab(target)) throw new Error('Payment tab unavailable')
+    target.opener = null
+    target.location.replace(url)
+    return { url, blocked: false }
+  } catch {
+    saveLink(true)
+    return { url, blocked: true }
+  }
 }
 
 const orderRejectedBeforeCreation = new Set([
@@ -257,9 +287,13 @@ export default function CheckoutPage() {
 function CheckoutFlow() {
   const { cart, actions: { takeCartForDemoCheckout } } = useShopping()
   const { checking, session, demoProfile } = useCustomerSession()
+  const { state } = useLocation()
+  const successPage = useMatch('/order-success') !== null
+  const kbzpayReturn = successPage || state?.kbzpayReturn === true
+  const navigate = useNavigate()
   const orderKey = session ? 'komin-kbzpay-order:' + session.user.id : null
-  const [orderAttempt, setOrderAttempt] = useState(() => readOrderAttempt(orderKey))
-  const [paymentHref, setPaymentHref] = useState(() => readPaymentHref(orderKey, orderAttempt))
+  const [orderAttempt, setOrderAttempt] = useState(() => readOrderAttempt(orderKey, kbzpayReturn))
+  const [paymentLink, setPaymentLink] = useState(() => readPaymentLink(orderKey, orderAttempt))
   const [draft, setDraft] = useState<Partial<DeliveryDetails>>({})
   const [errors, setErrors] = useState<DeliveryErrors>({})
   const [submissionError, setSubmissionError] = useState('')
@@ -270,8 +304,6 @@ function CheckoutFlow() {
   const [savedQuote, setSavedQuote] = useState<{ key: string; value: DeliveryQuote } | null>(null)
   const quoteAction = useAuthAction()
   const addingAddress = useMatch('/checkout/add-address') !== null
-  const { state } = useLocation()
-  const navigate = useNavigate()
   const [review, setReview] = useState<DeliveryDetails | null>(null)
   const [order, setOrder] = useState<DemoOrder | null>(null)
   const attempt = useRef<AbortController | null>(null)
@@ -293,6 +325,13 @@ function CheckoutFlow() {
   }
 
   useEffect(() => () => attempt.current?.abort(), [])
+
+  useEffect(() => {
+    if (orderAttempt && orderAttempt !== 'submitting' && !kbzpayReturn) {
+      // Keep the return screen reachable when the login session expires.
+      void navigate('/checkout', { replace: true, state: { kbzpayReturn: true } })
+    }
+  }, [kbzpayReturn, navigate, orderAttempt])
 
   useEffect(() => {
     if (order) confirmation.current?.focus()
@@ -360,7 +399,7 @@ function CheckoutFlow() {
       if (payment === 'kbz' && quote?.kbzpayOrdersEnabled && shippingAddress && orderKey) {
         const previous = readOrderAttempt(orderKey)
         if (previous) {
-          setPaymentHref(readPaymentHref(orderKey, previous))
+          setPaymentLink(readPaymentLink(orderKey, previous))
           setOrderAttempt(previous)
           return
         }
@@ -369,9 +408,10 @@ function CheckoutFlow() {
           return
         }
         // Reserve the tab during the click. Opening it after the API response may be blocked.
+        const openInWebView = getKbzpayWebViewOpener()
         let paymentTab: Window | null = null
         try {
-          paymentTab = window.open('about:blank', '_blank')
+          if (!openInWebView) paymentTab = window.open('about:blank', '_blank')
           if (paymentTab) {
             paymentTab.opener = null
             paymentTab.document.title = 'KBZPay'
@@ -389,16 +429,13 @@ function CheckoutFlow() {
           const paymentUrl = trustedKbzpayPaymentUrl(order.paymentUrl)
           try {
             localStorage.setItem(orderKey, JSON.stringify(pending))
-            if (paymentUrl) sessionStorage.setItem(orderKey, JSON.stringify({ orderId: order.orderId, url: paymentUrl }))
           } catch { /* The pending marker still guards against submitting again. */ }
           if (!controller.signal.aborted) {
-            setPaymentHref(paymentUrl)
             setOrderAttempt(pending)
-            if (paymentUrl && isWaitingPaymentTab(paymentTab)) {
-              try {
-                paymentTab.location.replace(paymentUrl)
-                paymentTab = null
-              } catch { /* The pending screen still has a payment link. */ }
+            if (paymentUrl) {
+              const link = openPaymentLink(orderKey, order.orderId, paymentUrl, paymentTab)
+              setPaymentLink(link)
+              if (!link.blocked && !link.sentToApp) paymentTab = null
             }
           }
         } catch (failure) {
@@ -441,7 +478,10 @@ function CheckoutFlow() {
   }
 
   if (orderAttempt && orderAttempt !== 'submitting' && orderKey) {
-    return <KbzpayPaymentResult pending={orderAttempt} orderKey={orderKey} paymentHref={paymentHref} />
+    return <KbzpayPaymentResult pending={orderAttempt} orderKey={orderKey} successPage={successPage}
+      blocked={paymentLink?.blocked === true}
+      reopen={paymentLink?.blocked || paymentLink?.sentToApp
+        ? () => setPaymentLink(openPaymentLink(orderKey, orderAttempt.orderId, paymentLink.url)) : undefined} />
   }
 
   if (orderAttempt === 'submitting') {
@@ -456,7 +496,7 @@ function CheckoutFlow() {
     )
   }
 
-  if (state?.kbzpayReturn === true) {
+  if (kbzpayReturn) {
     if (checking) return <p role="status">အကောင့် စစ်ဆေးနေပါတယ်…</p>
     return (
       <section className="checkout-page checkout-flow">

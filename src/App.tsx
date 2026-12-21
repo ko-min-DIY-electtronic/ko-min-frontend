@@ -32,7 +32,7 @@ function StoreLayout() {
   const navigationType = useNavigationType()
   const previousPathname = useRef(pathname)
   const storeTab = ['/', '/collection', '/search', '/cart', '/profile'].includes(pathname.replace(/\/$/, '') || '/')
-  const standalonePage = ['/login', '/signup', '/search-results', '/checkout', '/checkout/add-address', '/terms-and-conditions', '/account-detail', '/address', '/order-history', '/chat', '/favorites', '/new-arrivals'].includes(pathname)
+  const standalonePage = ['/login', '/signup', '/search-results', '/checkout', '/checkout/add-address', '/order-success', '/terms-and-conditions', '/account-detail', '/address', '/order-history', '/chat', '/favorites', '/new-arrivals'].includes(pathname)
     || ['/product/:productCode', '/address/:addressId', '/order-detail/:orderId', '/banner/:id', '/section/:tag'].some((pattern) => matchPath(pattern, pathname))
   const main = useRef<HTMLElement>(null)
   const [navHidden, setNavHidden] = useState(false)
@@ -139,10 +139,14 @@ function StoreRoutes() {
         <Route path="address" element={<AddressListPage />} />
         <Route path="address/:addressId" element={<AddressEditPage />} />
         <Route path="terms-and-conditions" element={<TermsPage />} />
-        <Route path="checkout" element={<CheckoutPage />}>
-          <Route path="add-address" element={null} />
+        {/* Keep the verified result in memory across the success redirect. */}
+        <Route element={<CheckoutPage />}>
+          <Route path="checkout" element={null} />
+          <Route path="checkout/add-address" element={null} />
+          <Route path="order-success" element={null} />
         </Route>
         <Route path="kpay-success" element={<Navigate to="/checkout" state={{ kbzpayReturn: true }} replace />} />
+        <Route path="payment_result" element={<Navigate to="/kpay-success" replace />} />
         <Route element={<CustomerAuthLayout />}>
           <Route path="login" element={<CustomerCredentialsPage key="login" mode="login" />} />
           <Route path="signup" element={<CustomerCredentialsPage key="signup" mode="signup" />} />
