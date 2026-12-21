@@ -51,7 +51,8 @@ function readOrderAttempt(key: string | null, includeSettled = false): OrderAtte
         && Number.isSafeInteger(quantity) && quantity > 0 ? [{ id, quantity }] : []
     }) : undefined
     return { orderId: order.orderId, finalAmount: order.finalAmount,
-      items: items?.length === order.items?.length ? items : undefined }
+      items: items?.length === order.items?.length ? items : undefined,
+      paymentUrl: order.settled === true ? undefined : trustedKbzpayPaymentUrl(order.paymentUrl) ?? undefined }
   } catch {
     return null
   }
@@ -63,13 +64,13 @@ function readPaymentLink(key: string | null, attempt: OrderAttempt): PaymentLink
   if (!key || !attempt || attempt === 'submitting') return null
   try {
     const saved = sessionStorage.getItem(key)
-    if (!saved) return null
-    const { orderId, url, blocked } = JSON.parse(saved)
-    const href = trustedKbzpayPaymentUrl(url)
-    return orderId === attempt.orderId && href ? { url: href, blocked: blocked === true } : null
-  } catch {
-    return null
-  }
+    if (saved) {
+      const { orderId, url, blocked } = JSON.parse(saved)
+      const href = trustedKbzpayPaymentUrl(url)
+      if (orderId === attempt.orderId && href) return { url: href, blocked: blocked === true }
+    }
+  } catch { /* The pending order may still have a payment link. */ }
+  return attempt.paymentUrl ? { url: attempt.paymentUrl, blocked: false } : null
 }
 
 function isWaitingPaymentTab(tab: Window | null): tab is Window {
@@ -93,7 +94,13 @@ function openPaymentLink(key: string, orderId: string, url: string, tab?: Window
     }
     // Only an explicit retry may open a fresh tab after order creation.
     const target = tab === undefined ? window.open('about:blank', '_blank') : tab
-    if (!isWaitingPaymentTab(target)) throw new Error('Payment tab unavailable')
+    if (!isWaitingPaymentTab(target)) {
+      if (tab === undefined) {
+        window.location.assign(url)
+        return { url, blocked: false }
+      }
+      throw new Error('Payment tab unavailable')
+    }
     target.opener = null
     target.location.replace(url)
     return { url, blocked: false }
@@ -329,13 +336,6 @@ function CheckoutFlow() {
   useEffect(() => () => attempt.current?.abort(), [])
 
   useEffect(() => {
-    if (orderAttempt && orderAttempt !== 'submitting' && !kbzpayReturn) {
-      // Keep the return screen reachable when the login session expires.
-      void navigate('/checkout', { replace: true, state: { kbzpayReturn: true } })
-    }
-  }, [kbzpayReturn, navigate, orderAttempt])
-
-  useEffect(() => {
     if (order) confirmation.current?.focus()
     else if (step > 1) {
       reviewPanel.current?.focus()
@@ -391,6 +391,12 @@ function CheckoutFlow() {
 
   async function placeOrder() {
     if (attempt.current || !review || !payment || step !== 4 || quote === null) return
+    // Recheck storage in case another tab submitted while this tab was reviewing.
+    const previous = readOrderAttempt(orderKey)
+    if (previous === 'submitting') {
+      setOrderAttempt(previous)
+      return
+    }
     const delivery = review
     const controller = new AbortController()
     attempt.current = controller
@@ -399,12 +405,6 @@ function CheckoutFlow() {
 
     try {
       if (payment === 'kbz' && quote?.kbzpayOrdersEnabled && shippingAddress && orderKey) {
-        const previous = readOrderAttempt(orderKey)
-        if (previous) {
-          setPaymentLink(readPaymentLink(orderKey, previous))
-          setOrderAttempt(previous)
-          return
-        }
         try { localStorage.setItem(orderKey, 'submitting') } catch {
           setSubmissionError('Browser storage မရနိုင်သဖြင့် အော်ဒါတင်၍ မရပါ။')
           return
@@ -421,14 +421,15 @@ function CheckoutFlow() {
           }
         } catch { /* A blocked tab does not stop order creation. */ }
         try {
-          const { order } = await customerRequest<{ order: PendingKbzpayOrder & { paymentUrl: string } }>('checkout-order', {
+          const { order } = await customerRequest<{ order: PendingKbzpayOrder }>('checkout-order', {
             body: { addressId: shippingAddress.id, items: quoteItems,
               expectedTotal: quote.finalAmount, expectedDeliveryFee: quote.calculatedDeliveryFee },
             signal: controller.signal,
           })
-          const pending = { orderId: order.orderId, finalAmount: order.finalAmount,
-            items: quoteItems.map(({ productCode: id, quantity }) => ({ id, quantity })) }
           const paymentUrl = trustedKbzpayPaymentUrl(order.paymentUrl)
+          const pending = { orderId: order.orderId, finalAmount: order.finalAmount,
+            items: quoteItems.map(({ productCode: id, quantity }) => ({ id, quantity })),
+            paymentUrl: paymentUrl ?? undefined }
           try {
             localStorage.setItem(orderKey, JSON.stringify(pending))
           } catch { /* The pending marker still guards against submitting again. */ }
@@ -439,15 +440,21 @@ function CheckoutFlow() {
               setPaymentLink(link)
               if (!link.blocked && !link.sentToApp) paymentTab = null
             }
+            void navigate('/checkout', { replace: true, state: { kbzpayReturn: true } })
           }
         } catch (failure) {
           if (controller.signal.aborted) return
           if (failure instanceof CustomerAuthError && orderRejectedBeforeCreation.has(failure.code)) {
-            try { localStorage.removeItem(orderKey) } catch { /* Retain the marker if storage cannot be updated. */ }
+            try {
+              if (previous) localStorage.setItem(orderKey, JSON.stringify(previous))
+              else localStorage.removeItem(orderKey)
+            } catch { /* Retain the marker if storage cannot be updated. */ }
+            setOrderAttempt(readOrderAttempt(orderKey))
             setSubmissionError(authMessage(failure))
             if (failure.code === 'checkout-quote-changed') setSavedQuote(null)
           } else {
             setOrderAttempt('submitting')
+            void navigate('/checkout', { replace: true, state: { kbzpayReturn: true } })
           }
         } finally {
           if (isWaitingPaymentTab(paymentTab)) paymentTab.close()
@@ -479,14 +486,14 @@ function CheckoutFlow() {
     }
   }
 
-  if (orderAttempt && orderAttempt !== 'submitting' && orderKey) {
+  if (kbzpayReturn && orderAttempt && orderAttempt !== 'submitting' && orderKey) {
     return <KbzpayPaymentResult pending={orderAttempt} orderKey={orderKey} successPage={successPage}
       blocked={paymentLink?.blocked === true}
-      reopen={paymentLink?.blocked || paymentLink?.sentToApp
+      reopen={paymentLink
         ? () => setPaymentLink(openPaymentLink(orderKey, orderAttempt.orderId, paymentLink.url)) : undefined} />
   }
 
-  if (orderAttempt === 'submitting') {
+  if (kbzpayReturn && orderAttempt === 'submitting') {
     return (
       <section className="checkout-page checkout-flow">
         <PageHeading title="အော်ဒါ အခြေအနေ စစ်ပါ" />
@@ -563,6 +570,13 @@ function CheckoutFlow() {
           <h2>{stepTitles[step]}</h2>
           <span className="checkout-step-heading__badge">အဆင့် နံပါတ် {['', '၁', '၂', '၃', '၄'][step]}</span>
         </div>
+      )}
+
+      {orderAttempt === 'submitting' && !order && (
+        <aside className="checkout-pending-order">
+          <p role="status">အရင်အော်ဒါ တင်ပြီးမပြီး အတည်မပြုနိုင်ပါ။ အော်ဒါအသစ်မတင်ခင် မှာယူမှုစာရင်းကို စစ်ပါ။</p>
+          <Link className="account-secondary" to="/order-history">မှာယူမှုစာရင်း ကြည့်မယ်</Link>
+        </aside>
       )}
 
       {order ? (
@@ -731,7 +745,7 @@ function CheckoutFlow() {
           ) : step === 3 ? (
             <button className="checkout-bottom-bar__primary" type="submit" form="checkout-payment-form" disabled={!payment || quote === null}>ငွေပေးချေမယ်</button>
           ) : (
-            <button className="checkout-bottom-bar__primary" type="button" disabled={submitting || !payment || quote === null} onClick={() => { void placeOrder() }}>
+            <button className="checkout-bottom-bar__primary" type="button" disabled={submitting || orderAttempt === 'submitting' || !payment || quote === null} onClick={() => { void placeOrder() }}>
               {submitting ? <LoadingSpinner label="အော်ဒါ တင်နေပါတယ်…" inline /> : 'အော်ဒါ တင်မယ်'}
             </button>
           )}

@@ -13,6 +13,7 @@ export type PendingKbzpayOrder = {
   orderId: string
   finalAmount: number
   items?: PurchasedQuantity[]
+  paymentUrl?: string
 }
 
 type PaymentOrderDetail = {
@@ -32,6 +33,7 @@ const pendingMessage = {
 const messages = {
   checking: pendingMessage,
   pending: pendingMessage,
+  confirming: pendingMessage,
   blocked: {
     title: 'KBZPay ကို ဖွင့်မရပါ',
     subtitle: 'မူလအော်ဒါအတွက် KBZPay ကို ပြန်ဖွင့်ပြီး ငွေချေနိုင်ပါတယ်။',
@@ -71,7 +73,7 @@ function rememberSettledOrder(key: string, order: PendingKbzpayOrder) {
     const stored = localStorage.getItem(key)
     if (!stored || JSON.parse(stored)?.orderId !== order.orderId) return
     // A WebView return can arrive after the original tab already showed the result.
-    localStorage.setItem(key, JSON.stringify({ ...order, settled: true }))
+    localStorage.setItem(key, JSON.stringify({ orderId: order.orderId, finalAmount: order.finalAmount, items: order.items, settled: true }))
     sessionStorage.removeItem(key)
   } catch { /* The cart has its own durable marker for a later reconciliation retry. */ }
 }
@@ -122,7 +124,8 @@ export default function KbzpayPaymentResult({ pending, orderKey, successPage, bl
           return
         }
 
-        if (paidStatuses.has(order.status) && (!order.kbzTradeStatus || order.kbzTradeStatus === 'PAY_SUCCESS')) {
+        const status = order.status === 'confirm' ? 'confirmed' : order.status
+        if (paidStatuses.has(status) && (!order.kbzTradeStatus || order.kbzTradeStatus === 'PAY_SUCCESS')) {
           const items = pending.items?.length ? pending.items : order.checkoutItems
           const applied = items?.length
             ? await reconcilePaidOrder(pending.orderId, items, controller.signal)
@@ -131,7 +134,7 @@ export default function KbzpayPaymentResult({ pending, orderKey, successPage, bl
           stopped = applied
           retryOnReturn = !applied
           if (applied) rememberSettledOrder(orderKey, pending)
-          setResult(applied ? { paidStatus: order.status } : 'paid-cart-pending')
+          setResult(applied ? { paidStatus: status } : 'paid-cart-pending')
           return
         }
 
@@ -141,7 +144,11 @@ export default function KbzpayPaymentResult({ pending, orderKey, successPage, bl
           return
         }
         poll = checks < maxChecks
-        setResult(poll ? 'pending' : 'timeout')
+        if (order.kbzTradeStatus === 'PAY_SUCCESS') {
+          setResult(poll ? 'confirming' : 'error')
+        } else {
+          setResult(poll ? 'pending' : 'timeout')
+        }
         retryOnReturn = !poll
       } catch (failure) {
         if (controller.signal.aborted) return
@@ -224,7 +231,8 @@ export default function KbzpayPaymentResult({ pending, orderKey, successPage, bl
   const { title, subtitle } = messages[display]
   const failed = display === 'cancelled'
   const retry = display === 'timeout' || display === 'error' || display === 'paid-cart-pending'
-  const canReopen = reopen && (display === 'blocked' || display === 'timeout')
+  const waitingForPayment = display === 'pending' || display === 'blocked' || display === 'timeout'
+  const paymentLinkMissing = waitingForPayment && !reopen
   const checking = display === 'checking'
 
   function checkAgain() {
@@ -248,6 +256,7 @@ export default function KbzpayPaymentResult({ pending, orderKey, successPage, bl
         <div role="status" aria-atomic="true">
           <PageHeading title={title} />
           <p className="payment-result__subtitle">{subtitle}</p>
+          {paymentLinkMissing && <p className="payment-result__subtitle">မူလအော်ဒါအတွက် KBZPay လင့်ခ် မရှိတော့ပါ။ အမှာစာအသေးစိတ်မှာ အခြေအနေ ကြည့်နိုင်ပါတယ်။</p>}
         </div>
         {display !== 'sign-in' && (
           <dl className="payment-result__details">
@@ -269,13 +278,18 @@ export default function KbzpayPaymentResult({ pending, orderKey, successPage, bl
             {display === 'paid-cart-pending' ? 'စျေးခြင်း ပြန်ပြင်မယ်' : 'ငွေချေမှု ပြန်စစ်မယ်'}
           </button>
         )}
-        {canReopen && (
+        {waitingForPayment && reopen && (
           <button className={retry ? 'payment-result__button payment-result__button--outline' : 'payment-result__button'}
             type="button" onClick={reopen}>KBZPay ဖြင့် ဆက်ငွေချေမယ်</button>
         )}
-        {retry && (
+        {(retry || paymentLinkMissing) && (
           <Link className="payment-result__button payment-result__button--outline" to={'/order-detail/' + pending.orderId}>
             အမှာစာ အသေးစိတ် ကြည့်မယ်
+          </Link>
+        )}
+        {!checking && !failed && display !== 'sign-in' && (
+          <Link className="payment-result__button payment-result__button--outline" to="/checkout" replace>
+            Checkout သို့ ပြန်မယ်
           </Link>
         )}
       </div>

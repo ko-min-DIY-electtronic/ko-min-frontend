@@ -78,8 +78,7 @@
   cursor: default;
 }
 
-.account-links,
-.profile-account__actions {
+.account-links {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -180,9 +179,14 @@ body:has(.customer-auth) .store-header {
   min-height: 2.75rem;
   padding: 0;
   border: 0;
+  outline: none;
   background: transparent;
   color: #333;
   font: inherit;
+}
+
+.customer-auth__field:has(input:focus-visible) {
+  border-color: var(--store-focus);
 }
 
 .customer-auth__password {

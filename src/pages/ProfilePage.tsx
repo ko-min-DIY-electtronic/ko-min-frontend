@@ -45,7 +45,9 @@ export default function ProfilePage() {
 
   return (
     <section className="profile-page">
-      <header className="store-tab-header profile-page__header"><PageHeading title="မိမိအကောင့်" /></header>
+      {(checking || account) && (
+        <header className="store-tab-header"><PageHeading title="မိမိအကောင့်" /></header>
+      )}
 
       {checking ? <LoadingSpinner label="အကောင့် စစ်ဆေးနေပါတယ်…" />
         : account ? (
@@ -65,14 +67,17 @@ export default function ProfilePage() {
             </button>
           </div>
         ) : (
-          <div className="profile-summary profile-summary__guest">
-            <h2>အကောင့်ဝင်ပါ</h2>
-            <p>မိမိအကောင့် အချက်အလက်များကို ကြည့်ရန် အကောင့်ဝင်ပါ။</p>
-            {notice && <p role="status">{notice}</p>}
-            <div className="profile-account__actions">
-              <Link className="account-primary" to="/login">အကောင့်ဝင်မယ်</Link>
-              <Link className="account-secondary" to="/signup">အကောင့်ဖွင့်မယ်</Link>
-              <button className="account-secondary" type="button" onClick={startDemoProfile}>စမ်းသပ်အကောင့် သုံးမယ်</button>
+          <div className="profile-welcome">
+            <img className="profile-welcome__logo" src={import.meta.env.BASE_URL + 'komin-logo.jpg'} width="100" height="100" alt="" />
+            <PageHeading title="Ko Min D.I.Y Store" />
+            <p className="profile-welcome__description">
+              သင်ရဲ့ D.I.Y လိုအပ်ချက်များအတွက် တစ်နေရာတည်းမှာ ရရှိနိုင်သော ဆိုင်မှ ကြိုဆိုပါတယ်ဗျ။
+            </p>
+            {notice && <p className="profile-welcome__notice" role="status">{notice}</p>}
+            <div className="profile-welcome__actions">
+              <Link className="account-primary" to="/login">အကောင့်ပြန်ဝင်မယ်</Link>
+              <Link className="account-primary" to="/signup">အကောင့်အသစ်ဖွင့်မယ်</Link>
+              <button className="account-secondary" type="button" onClick={startDemoProfile}>ဧည့်သည်အကောင့်နဲ့ဝင်မယ်</button>
               {notice && <button className="account-secondary" type="button" onClick={refresh}>ပြန်စစ်မယ်</button>}
             </div>
           </div>

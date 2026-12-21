@@ -172,6 +172,27 @@ function createShoppingStore(scope: string | null) {
     })
   }
 
+  function reorderCart(items: CartItem[], signal: AbortSignal) {
+    return withStorageLock<'added' | 'stock' | 'unavailable'>(() => {
+      if (!scope?.startsWith('customer:') || signal.aborted || !items.length) return 'unavailable'
+      const saved = readStorage()
+      if (!saved.data) {
+        publish(snapshot, saved.issue)
+        return 'unavailable'
+      }
+      const current = pending.reduce(applyShoppingAction, saved.data)
+      const cart = new Map(current.cart.map((item) => [item.id, item]))
+
+      for (const item of items) {
+        const quantity = (cart.get(item.id)?.quantity ?? 0) + item.quantity
+        if (!Number.isSafeInteger(quantity) || quantity > (item.stockLimit ?? 0)) return 'stock'
+        cart.set(item.id, { ...item, quantity })
+      }
+
+      return writeStorage({ ...current, cart: [...cart.values()] }, current) ? 'added' : 'unavailable'
+    })
+  }
+
   function addToCart(product: ShoppingItem) {
     dispatchShopping({ type: 'add', item: shoppingItem(product) })
   }
@@ -215,7 +236,7 @@ function createShoppingStore(scope: string | null) {
 
   return {
     scope, subscribe, getSnapshot, dispatchShopping, addToCart, toggleFavorite,
-    retryShoppingStorage, replaceInvalidShoppingData, takeCartForDemoCheckout, reconcilePaidOrder,
+    retryShoppingStorage, replaceInvalidShoppingData, takeCartForDemoCheckout, reconcilePaidOrder, reorderCart,
   }
 }
 

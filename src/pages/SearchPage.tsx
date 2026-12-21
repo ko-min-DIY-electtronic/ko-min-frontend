@@ -1,6 +1,5 @@
-import { type FormEvent, useState } from 'react'
+import { type FormEvent, type KeyboardEvent, useEffect, useId, useRef, useState } from 'react'
 import { Navigate, useLocation, useNavigate, useOutletContext, useSearchParams } from 'react-router'
-import Link from '../components/StoreLink'
 import { shouldCrossfadePage } from '../utils/shouldCrossfadePage'
 import PageHeading from '../components/PageHeading'
 import WindowedProductGrid from '../components/WindowedProductGrid'
@@ -12,6 +11,120 @@ function readFilters(params: URLSearchParams) {
     name: (params.get('q') ?? params.get('query') ?? '').trim(),
     category: (params.get('category') ?? '').trim(),
   }
+}
+
+const categoryPlaceholder = 'ရှာလိုတဲ့ ပစ္စည်းအမျိုးအစားကို ရွေးချယ်ပါ'
+const allCategories = 'အမျိုးအစား အားလုံး (All Categories)'
+
+function SearchCategoryPicker({ categories, value, onChange, invalid }: {
+  categories: Catalog['categories']
+  value: string
+  onChange: (value: string) => void
+  invalid: boolean
+}) {
+  const id = useId()
+  const picker = useRef<HTMLDivElement>(null)
+  const trigger = useRef<HTMLButtonElement>(null)
+  const [active, setActive] = useState<number | null>(null)
+  const options = ['', ...categories.map(({ slug }) => slug).sort((left, right) => left.localeCompare(right))]
+  const selected = Math.max(0, options.indexOf(value))
+  const open = active !== null
+  const listId = id + '-list'
+  const activeId = open ? listId + '-' + active : undefined
+
+  useEffect(() => {
+    if (!open) return
+
+    function closeOutside(event: PointerEvent) {
+      if (event.target instanceof Node && !picker.current?.contains(event.target)) setActive(null)
+    }
+
+    document.addEventListener('pointerdown', closeOutside)
+    return () => document.removeEventListener('pointerdown', closeOutside)
+  }, [open])
+
+  useEffect(() => {
+    if (activeId) document.getElementById(activeId)?.scrollIntoView({ block: 'nearest' })
+  }, [activeId])
+
+  function choose(index: number) {
+    onChange(options[index])
+    setActive(null)
+    trigger.current?.focus()
+  }
+
+  function handleKeyDown(event: KeyboardEvent<HTMLButtonElement>) {
+    switch (event.key) {
+      case 'ArrowDown':
+      case 'ArrowUp':
+        event.preventDefault()
+        setActive(active === null ? selected : Math.max(0, Math.min(options.length - 1, active + (event.key === 'ArrowDown' ? 1 : -1))))
+        break
+      case 'Home':
+      case 'End':
+        event.preventDefault()
+        setActive(event.key === 'Home' ? 0 : options.length - 1)
+        break
+      case 'Tab':
+        setActive(null)
+        break
+      case 'Escape':
+        if (!open) return
+        event.preventDefault()
+        setActive(null)
+        break
+      case 'Enter':
+      case ' ':
+        event.preventDefault()
+        if (active === null) setActive(selected)
+        else choose(active)
+        break
+      default: {
+        if (event.key.length !== 1 || event.altKey || event.ctrlKey || event.metaKey || event.nativeEvent.isComposing) return
+        const start = active ?? selected
+        const query = event.key.toLowerCase()
+        const ordered = [...options.slice(start + 1), ...options.slice(0, start + 1)]
+        const match = ordered.find((option) => option.toLowerCase().startsWith(query))
+        if (match) setActive(options.indexOf(match))
+      }
+    }
+  }
+
+  return (
+    <div className="search-form__select" ref={picker} onBlur={(event) => {
+      if (!event.currentTarget.contains(event.relatedTarget)) setActive(null)
+    }}>
+      <div className="search-form__trigger-row">
+        <button id={id} ref={trigger} className="search-form__combobox" type="button" role="combobox"
+          aria-labelledby={'search-product-category-label ' + id + '-value'} aria-expanded={open}
+          aria-controls={open ? listId : undefined} aria-activedescendant={activeId}
+          aria-describedby={invalid ? 'search-form-error' : undefined}
+          onClick={() => setActive(open ? null : selected)} onKeyDown={handleKeyDown}>
+          <span id={id + '-value'}>{value || categoryPlaceholder}</span>
+          <svg aria-hidden="true" width="16" height="16" viewBox="0 0 20 20" fill="none"
+            stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
+            <path d="m4 7 6 6 6-6" />
+          </svg>
+        </button>
+        {value && <button className="search-form__clear-category" type="button" aria-label="အမျိုးအစား ရွေးချယ်မှု ရှင်းမယ်"
+          onClick={() => choose(0)}>
+          <svg aria-hidden="true" width="16" height="16" viewBox="0 0 20 20" fill="none"
+            stroke="currentColor" strokeWidth="1.75" strokeLinecap="round"><path d="m5 5 10 10M15 5 5 15" /></svg>
+        </button>}
+      </div>
+      {open && (
+        <div id={listId} className="search-form__options" role="listbox" aria-labelledby="search-product-category-label">
+          {options.map((option, index) => (
+            <button key={option} id={listId + '-' + index} className="search-form__option" type="button"
+              role="option" aria-selected={selected === index} tabIndex={-1}
+              data-active={active === index || undefined} onClick={() => choose(index)}>
+              {option || allCategories}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  )
 }
 
 export default function SearchPage() {
@@ -40,7 +153,7 @@ export default function SearchPage() {
       if (value) next.set(field, value)
       else next.delete(field)
       return next
-    }, { replace: true })
+    }, { replace: true, flushSync: true })
   }
 
   function submit(event: FormEvent<HTMLFormElement>) {
@@ -75,26 +188,14 @@ export default function SearchPage() {
               onChange={(event) => changeField('name', event.target.value)} />
           </div>
           <div className="search-form__field">
-            <label htmlFor="search-product-category">
+            <span id="search-product-category-label" className="search-form__label">
               <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="currentColor">
                 <path d="m7 3 4 7H3zM3 14h7v7H3z" /><circle cx="17" cy="17" r="3.5" />
               </svg>
               ပစ္စည်းအမျိုးအစား
-            </label>
-            <div className="search-form__select">
-              <select id="search-product-category" value={category}
-                aria-describedby={invalid ? 'search-form-error' : undefined}
-                onChange={(event) => changeField('in', event.target.value)}>
-                <option value="">ရှာလိုတဲ့ ပစ္စည်းအမျိုးအစားကို ရွေးချယ်ပါ</option>
-                {[...categories].sort((left, right) => left.slug.localeCompare(right.slug)).map(({ slug }) => (
-                  <option key={slug} value={slug}>{slug}</option>
-                ))}
-              </select>
-              <svg aria-hidden="true" width="16" height="16" viewBox="0 0 20 20" fill="none"
-                stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
-                <path d="m4 7 6 6 6-6" />
-              </svg>
-            </div>
+            </span>
+            <SearchCategoryPicker categories={categories} value={category} invalid={invalid}
+              onChange={(value) => changeField('in', value)} />
           </div>
           {invalid && <p id="search-form-error" className="search-form__error" role="alert">
             ရှာဖွေလိုသည့် အမည်ကို ရိုက်ပါ သို့မဟုတ် အမျိုးအစား ရွေးပါ
@@ -109,7 +210,7 @@ export default function SearchPage() {
 }
 
 export function SearchResultsPage() {
-  const { products, categories } = useOutletContext<Catalog>()
+  const { products } = useOutletContext<Catalog>()
   const [params] = useSearchParams()
   const { state } = useLocation()
   const navigate = useNavigate()
@@ -136,14 +237,6 @@ export function SearchResultsPage() {
         </button>
         <PageHeading title="ကိုက်ညီသော ပစ္စည်းများ" />
       </header>
-      <div className="search-results__summary">
-        <p>
-          {name && <>“{name}” · </>}
-          {category && <>{categories.find(({ slug }) => slug === category)?.slug ?? category} · </>}
-          ပစ္စည်း {results.length} ခု
-        </p>
-        <Link to={formLocation}>ပြန်ရှာမယ်</Link>
-      </div>
       {results.length ? <WindowedProductGrid key={JSON.stringify([term, category])} products={results} />
         : <p className="search-page__empty" role="status">ရှာတွေ့သော ပစ္စည်း မရှိပါ</p>}
     </section>

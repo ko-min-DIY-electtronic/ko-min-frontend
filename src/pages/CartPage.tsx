@@ -1,23 +1,17 @@
 import Link from '../components/StoreLink'
 import CatalogImage from '../components/CatalogImage'
-import FavoriteIcon from '../components/FavoriteIcon'
 import PageHeading from '../components/PageHeading'
 import { cartAmount, cartUnitPrice } from '../store/shoppingItems'
 import { useShopping } from '../store/shoppingStore'
 import { formatCatalogCurrency } from '../utils/currency'
 
 export default function CartPage() {
-  const { cart, favorites, actions: { dispatchShopping } } = useShopping()
+  const { cart, actions: { dispatchShopping } } = useShopping()
 
   return (
     <section className="shopping-page cart-page">
-      <header className="store-tab-header shopping-page__header">
+      <header className="store-tab-header">
         <PageHeading title="စျေးခြင်း" />
-        <Link className="cart-page__favorites" to="/favorites" aria-label="သိမ်းထားသော ပစ္စည်းများ">
-          <FavoriteIcon />
-          <span className="cart-page__favorites-label">သိမ်းထားသော ပစ္စည်းများ</span>
-          {favorites.length > 0 && <span className="cart-page__favorites-count" aria-hidden="true">{favorites.length}</span>}
-        </Link>
       </header>
       {cart.length ? (
         <>
@@ -66,9 +60,7 @@ export default function CartPage() {
           </ul>
           <footer className="shopping-total">
             <p><span>စုစုပေါင်း</span><strong>{formatCatalogCurrency(cartAmount(cart))}</strong></p>
-            <div className="cart-page__checkout">
-              <Link className="store-button shopping-total__checkout" to="/terms-and-conditions">ပိုက်ဆံရှင်းမယ်</Link>
-            </div>
+            <Link className="store-button shopping-total__checkout" to="/terms-and-conditions">ပိုက်ဆံရှင်းမယ်</Link>
           </footer>
         </>
       ) : (

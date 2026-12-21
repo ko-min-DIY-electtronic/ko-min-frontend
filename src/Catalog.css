@@ -1,3 +1,9 @@
+.catalog-loading .store-loading__circle {
+  width: 1rem;
+  height: 1rem;
+  color: var(--store-muted);
+}
+
 .catalog-image {
   position: absolute;
   inset: 0;

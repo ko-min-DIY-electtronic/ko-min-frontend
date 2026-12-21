@@ -564,14 +564,13 @@ export function createCustomerAuthHandler(
       }
       const data = record(payload?.data)
       const orderId = trimField(data?.orderId)
-      const kpay = record(data?.kpay)
+      const orderTotal = nonNegativeAmount(data?.finalAmount) ?? nonNegativeAmount(data?.totalAmount)
       if (response.status !== 201 || payload?.success !== true || data?.status !== 'pending'
-        || !/^[a-f\d]{24}$/i.test(orderId) || data.finalAmount !== finalAmount || kpay?.result !== 'SUCCESS'
-        || !trimField(kpay.prepay_id)) throw new Error('Uncertain order response')
+        || !/^[a-f\d]{24}$/i.test(orderId) || orderTotal !== finalAmount) throw new Error('Uncertain order response')
 
-      const paymentUrl = kbzpayPaymentUrl(kpay)
-      if (!paymentUrl) throw new Error('Missing KBZPay redirect')
-      json(res, 201, { order: { orderId, finalAmount, paymentUrl } })
+      const kpay = record(data.kpay)
+      const paymentUrl = kpay?.result === 'SUCCESS' && trimField(kpay.prepay_id) ? kbzpayPaymentUrl(kpay) : null
+      json(res, 201, { order: { orderId, finalAmount, paymentUrl: paymentUrl ?? undefined } })
     } catch {
       json(res, 502, { code: 'checkout-order-unknown' })
     } finally {
@@ -673,8 +672,15 @@ export function createCustomerAuthHandler(
       const quantity = item?.quantity
       return id && typeof quantity === 'number' && Number.isSafeInteger(quantity) && quantity > 0 ? [{ id, quantity }] : []
     }) : []
-    json(res, 200, { order: { ...summary, address: trimField(data.address), items, checkoutItems,
-      kbzTradeStatus: trimField(data.kbz_trade_status) } })
+    const delivery = record(data.delivery)
+    json(res, 200, { order: {
+      ...summary, address: trimField(data.address), items, checkoutItems,
+      subtotal: nonNegativeAmount(data.subTotal) ?? nonNegativeAmount(data.subtotal),
+      baseDeliveryFee: nonNegativeAmount(delivery?.baseDeliveryFee),
+      deliveryFee: nonNegativeAmount(delivery?.calculatedDeliveryFee),
+      extraDeliveryFee: nonNegativeAmount(delivery?.additionalWeightCharge),
+      kbzTradeStatus: trimField(data.kbz_trade_status),
+    } })
   }
 
   async function handle(req: IncomingMessage, res: ServerResponse, action: string) {

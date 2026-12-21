@@ -27,26 +27,28 @@ export default function CatalogLayout() {
 
   if (state.status === 'ready') return <Outlet context={state.catalog} />
 
+  if (state.status === 'loading') {
+    return (
+      <div className="catalog-loading">
+        <LoadingSpinner label="ပစ္စည်းများ ဖွင့်နေပါသည်…" />
+      </div>
+    )
+  }
+
   return (
     <section className="store-page">
       <PageHeading title="ပစ္စည်းစာရင်း" />
-      {state.status === 'loading' ? (
-        <LoadingSpinner label="ပစ္စည်းများ ဖွင့်နေပါသည်…" />
-      ) : (
-        <>
-          <p role="alert">ပစ္စည်းစာရင်းကို မဖွင့်နိုင်သေးပါ</p>
-          <button
-            className="store-button"
-            type="button"
-            onClick={() => {
-              setState({ status: 'loading' })
-              setAttempt((previous) => previous + 1)
-            }}
-          >
-            ပြန်စမ်းမယ်
-          </button>
-        </>
-      )}
+      <p role="alert">ပစ္စည်းစာရင်းကို မဖွင့်နိုင်သေးပါ</p>
+      <button
+        className="store-button"
+        type="button"
+        onClick={() => {
+          setState({ status: 'loading' })
+          setAttempt((previous) => previous + 1)
+        }}
+      >
+        ပြန်စမ်းမယ်
+      </button>
     </section>
   )
 }
