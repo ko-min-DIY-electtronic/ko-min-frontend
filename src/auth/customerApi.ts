@@ -12,11 +12,14 @@ export interface CustomerSession {
   expiresAt: number
 }
 
-export interface DeliveryQuote {
+export type DeliveryQuote = ({
+  policyVersion: 1
   totalWeight: number
   baseDeliveryFee: number
   additionalWeightCharge: number
   calculatedDeliveryFee: number
+} | { policyVersion: 2 }) & {
+  deliveryZone: string
   subTotal: number
   finalAmount: number
   prices: { productCode: string; unitPrice: number }[]
@@ -74,7 +77,8 @@ export function authMessage(error: unknown) {
     case 'delivery-unavailable': return 'ဤမြို့နယ်သို့ ပို့ဆောင်၍မရပါ။ အခြားလိပ်စာ ရွေးပါ။'
     case 'checkout-stock-unavailable': return 'စျေးခြင်းထဲက ပစ္စည်းအချို့ မလုံလောက်တော့ပါ။ အရေအတွက် ပြန်စစ်ပါ။'
     case 'checkout-weight-unavailable': return 'ပစ္စည်းအချို့ရဲ့ အလေးချိန်ကို kg ဖြင့် မတွက်နိုင်သေးပါ။ ဆိုင်ကို ဆက်သွယ်ပါ။'
-    case 'checkout-quote-changed': return 'ဈေးနှုန်း သို့မဟုတ် ပို့ဆောင်ခ ပြောင်းသွားပါပြီ။ အဆင့် ၁ မှာ ပြန်တွက်ပါ။'
+    case 'checkout-unavailable': return 'အော်ဒါ လက်ခံမှုကို ခဏရပ်ထားပါတယ်။ ပြန်စမ်းပါ။'
+    case 'checkout-quote-changed': return 'အော်ဒါအချက်အလက် ပြောင်းသွားပါပြီ။ စာမျက်နှာကို ပြန်ဖွင့်ပြီး ထပ်အတည်ပြုပါ။'
     case 'checkout-orders-disabled': return 'KBZPay အော်ဒါတင်ခြင်း မဖွင့်ရသေးပါ။'
     case 'checkout-order-rejected': return 'အော်ဒါတင်၍ မရပါ။ လိပ်စာနဲ့ ပစ္စည်းစာရင်းကို ပြန်စစ်ပါ။'
     case 'checkout-order-unknown': return 'အော်ဒါတင်ပြီးမပြီး အတည်မပြုနိုင်ပါ။ ထပ်မတင်ခင် အမှာစာစာရင်းကို စစ်ပါ။'

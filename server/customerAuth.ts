@@ -457,6 +457,21 @@ export function createCustomerAuthHandler(
       items.set(code, quantity)
     }
 
+    const policy = await upstream('/checkout/policy', { headers: { Authorization: 'Bearer ' + token } })
+    const settings = record(policy.payload?.data)
+    const courier = settings?.mode === 'pay_to_courier' && settings.policyVersion === 2
+    if (!policy.response.ok || !policy.payload?.success ||
+      !(courier || (settings?.mode === 'legacy' && settings.policyVersion === 1))) {
+      json(res, 503, { code: 'checkout-unavailable' })
+      return
+    }
+    const policyVersion = courier ? 2 : 1
+    const attemptId = trimField(input?.attemptId)
+    if (submit && (courier ? input?.policyVersion !== 2 || !/^[a-zA-Z0-9_-]{12,96}$/.test(attemptId)
+      : (input?.policyVersion ?? 1) !== 1)) {
+      json(res, 409, { code: 'checkout-quote-changed' })
+      return
+    }
     const query = new URLSearchParams({ city: address.city, township: address.township })
     const matched = await upstream('/delivery/matcher?' + query, { headers: { Authorization: 'Bearer ' + token } })
     const zone = record(matched.payload?.data)
@@ -468,10 +483,11 @@ export function createCustomerAuthHandler(
       json(res, 401, { code: 'session-required' })
       return
     }
-    const baseDeliveryFee = nonNegativeAmount(zone?.deliveryFee)
-    const rate = nonNegativeAmount(zone?.additionalWeightCharge)
-    if (!matched.response.ok || matched.payload?.status !== 'success' || baseDeliveryFee === null || rate === null) {
-      throw new Error('Invalid Komin delivery quote')
+    const deliveryZone = trimField(zone?._id)
+    if (!matched.response.ok || matched.payload?.status !== 'success' || !/^[a-f\d]{24}$/i.test(deliveryZone)
+      || (courier && (zone?.reachable !== true || zone.city !== address.city || zone.township !== address.township))) {
+      json(res, 409, { code: 'delivery-unavailable' })
+      return
     }
 
     let totalWeight = 0
@@ -499,14 +515,14 @@ export function createCustomerAuthHandler(
       if (retail === null || !/^[a-f\d]{24}$/i.test(stockId)) throw new Error('Invalid checkout stock data')
       const discount = nonNegativeAmount(stock?.discountPercentage)
       let unitPrice = stock?.isDiscounted === true && discount !== null && discount <= 100
-        ? Math.round(retail * (100 - discount)) / 100 : retail
-      let bestThreshold = 1
+        ? (courier ? retail * (1 - discount / 100) : Math.round(retail * (100 - discount)) / 100) : retail
+      let bestThreshold = courier ? 0 : 1
       if (Array.isArray(stock?.wholeSale)) {
         for (const value of stock.wholeSale) {
           const tier = record(value)
           const threshold = tier?.wholeSaleQuantity
           const price = nonNegativeAmount(tier?.wholeSaleUnitPrice)
-          if (typeof threshold === 'number' && Number.isSafeInteger(threshold) && threshold >= bestThreshold
+          if (typeof threshold === 'number' && Number.isSafeInteger(threshold) && (courier ? threshold > bestThreshold : threshold >= bestThreshold)
             && quantity >= Math.max(2, threshold) && price !== null) {
             bestThreshold = threshold
             unitPrice = price
@@ -519,28 +535,27 @@ export function createCustomerAuthHandler(
     }
 
     if (!Number.isFinite(totalWeight)) throw new Error('Invalid delivery weight')
-    // Normalize floating point noise at the surcharge boundary.
-    totalWeight = Number(totalWeight.toFixed(9))
-    const additionalWeightCharge = Math.ceil(Math.max(0, totalWeight - 2) / deliveryWeightStepKg) * rate
-    const delivery = {
-      totalWeight, baseDeliveryFee, additionalWeightCharge,
-      calculatedDeliveryFee: baseDeliveryFee + additionalWeightCharge,
+    let delivery
+    if (!courier) {
+      const baseDeliveryFee = nonNegativeAmount(zone?.deliveryFee)
+      const rate = nonNegativeAmount(zone?.additionalWeightCharge)
+      if (baseDeliveryFee === null || rate === null) throw new Error('Invalid Komin delivery quote')
+      totalWeight = Number(totalWeight.toFixed(9))
+      const additionalWeightCharge = Math.ceil(Math.max(0, totalWeight - 2) / deliveryWeightStepKg) * rate
+      delivery = { totalWeight, baseDeliveryFee, additionalWeightCharge,
+        calculatedDeliveryFee: baseDeliveryFee + additionalWeightCharge }
     }
     subTotal = Math.round(subTotal * 100) / 100
-    const finalAmount = Math.round((subTotal + delivery.calculatedDeliveryFee) * 100) / 100
-    if (!Number.isFinite(finalAmount)) throw new Error('Invalid checkout total')
+    const finalAmount = delivery ? Math.round((subTotal + delivery.calculatedDeliveryFee) * 100) / 100 : subTotal
+    if (!Number.isFinite(finalAmount) || finalAmount <= 0) throw new Error('Invalid checkout total')
     if (!submit) {
-      json(res, 200, { quote: { ...delivery, subTotal, finalAmount, prices, kbzpayOrdersEnabled } })
+      json(res, 200, { quote: { ...delivery, deliveryZone, policyVersion, subTotal, finalAmount, prices, kbzpayOrdersEnabled } })
       return
     }
 
-    if (input?.expectedTotal !== finalAmount || input.expectedDeliveryFee !== delivery.calculatedDeliveryFee) {
+    if (input?.expectedTotal !== finalAmount || (courier ? input.deliveryZone !== deliveryZone
+      || input.address !== address.address : input.expectedDeliveryFee !== delivery?.calculatedDeliveryFee)) {
       json(res, 409, { code: 'checkout-quote-changed' })
-      return
-    }
-    const deliveryZone = trimField(zone?._id)
-    if (!/^[a-f\d]{24}$/i.test(deliveryZone) || finalAmount <= 0) {
-      json(res, 422, { code: 'invalid-input' })
       return
     }
     if (submittingOrders.has(session.user.id)) {
@@ -552,12 +567,20 @@ export function createCustomerAuthHandler(
       const { response, payload } = await upstream('/order', {
         method: 'POST',
         headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
-        body: JSON.stringify({
+        body: JSON.stringify(courier ? {
+          products, address: address.address, addressId: address.id, policyVersion, attemptId,
+          expectedTotal: finalAmount, deliveryZone, platform: 'ecommerce', paymentMethod: 'k-pay',
+        } : {
           products, address: [address.address, address.township, address.city].join(', '),
           deliveryZone, platform: 'ecommerce', paymentMethod: 'k-pay', delivery,
           subTotal, tax: 0, discount: 0, finalAmount, paidAmount: finalAmount,
         }),
       })
+      if (response.status === 422 && ['CHECKOUT_UPDATE_REQUIRED', 'POLICY_CHANGED', 'PRICE_CHANGED', 'ZONE_UNAVAILABLE']
+        .includes(trimField(payload?.code))) {
+        json(res, 409, { code: 'checkout-quote-changed' })
+        return
+      }
       if ([400, 401, 403, 404, 422, 429].includes(response.status)) {
         json(res, 400, { code: 'checkout-order-rejected' })
         return
@@ -565,7 +588,9 @@ export function createCustomerAuthHandler(
       const data = record(payload?.data)
       const orderId = trimField(data?.orderId)
       const orderTotal = nonNegativeAmount(data?.finalAmount) ?? nonNegativeAmount(data?.totalAmount)
-      if (response.status !== 201 || payload?.success !== true || data?.status !== 'pending'
+      if ((response.status !== 201 && !(courier && response.status === 200))
+        || (courier && (data?.deliveryPaymentType !== 'pay_to_courier' || data.paymentMethod !== 'k-pay'))
+        || payload?.success !== true || data?.status !== 'pending'
         || !/^[a-f\d]{24}$/i.test(orderId) || orderTotal !== finalAmount) throw new Error('Uncertain order response')
 
       const kpay = record(data.kpay)
@@ -740,6 +765,27 @@ export function createCustomerAuthHandler(
     }
     if (req.headers['content-type']?.split(';')[0] !== 'application/json') {
       json(res, 415, { code: 'request-failed' })
+      return
+    }
+    if (action === 'checkout-attempt') {
+      const token = tokenFrom(req)
+      const input = await readJson(req)
+      const attemptId = trimField(input?.attemptId)
+      if (!token || !/^[a-zA-Z0-9_-]{12,96}$/.test(attemptId)) {
+        json(res, 400, { code: 'invalid-input' })
+        return
+      }
+      const { response, payload } = await upstream('/checkout/attempt/' + attemptId,
+        { headers: { Authorization: 'Bearer ' + token } })
+      const data = record(payload?.data)
+      const orderId = trimField(data?.orderId)
+      if (!response.ok || !payload?.success || data?.paymentMethod !== 'k-pay'
+        || data.deliveryPaymentType !== 'pay_to_courier' || !/^[a-f\d]{24}$/i.test(orderId)
+        || !data.finalAmount || data.finalAmount !== input?.expectedTotal) {
+        json(res, 409, { code: 'checkout-order-unknown' })
+        return
+      }
+      json(res, 200, { order: { orderId, finalAmount: data.finalAmount } })
       return
     }
     if (action === 'delivery-quote' || action === 'checkout-order') {

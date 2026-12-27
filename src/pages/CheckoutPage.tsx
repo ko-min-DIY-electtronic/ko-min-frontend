@@ -111,7 +111,7 @@ function openPaymentLink(key: string, orderId: string, url: string, tab?: Window
 }
 
 const orderRejectedBeforeCreation = new Set([
-  'checkout-orders-disabled', 'session-required', 'address-unavailable', 'invalid-input',
+  'checkout-unavailable', 'checkout-orders-disabled', 'session-required', 'address-unavailable', 'invalid-input',
   'delivery-unavailable', 'checkout-stock-unavailable', 'checkout-weight-unavailable',
   'checkout-quote-changed', 'checkout-order-rejected', 'secure-origin-required',
 ])
@@ -170,7 +170,7 @@ function CheckoutSummary({ items, total, children }: { items: CartItem[]; total:
 
 function PurchasedItems({ items, review = false, quote }: { items: CartItem[]; review?: boolean; quote?: DeliveryQuote | null }) {
   const subtotal = quote?.subTotal ?? cartAmount(items)
-  const deliveryFee = quote?.calculatedDeliveryFee ?? 0
+  const courier = quote?.policyVersion === 2
   const prices = new Map(quote?.prices.map(({ productCode, unitPrice }) => [productCode, unitPrice]))
 
   return (
@@ -196,12 +196,15 @@ function PurchasedItems({ items, review = false, quote }: { items: CartItem[]; r
       <section className="checkout-purchased__summary" aria-labelledby="checkout-purchased-summary-title">
         <h3 id="checkout-purchased-summary-title">အော်ဒါ အကျဉ်းချုပ်</h3>
         <dl>
-          <div><dt>စုစုပေါင်း</dt><dd>{formatCatalogCurrency(subtotal)}</dd></div>
-          <div><dt>အခြေခံပို့ဆောင်ခ {!quote && quote !== null && <small>(စမ်းသပ်)</small>}</dt><dd>{quote === null ? '—' : formatCatalogCurrency(quote?.baseDeliveryFee ?? 0)}</dd></div>
-          {quote && <div><dt>ဝန်ပိုကြေး <small>({quote.totalWeight} kg)</small></dt><dd>{formatCatalogCurrency(quote.additionalWeightCharge)}</dd></div>}
-          {quote && <div><dt>ပို့ဆောင်ခ စုစုပေါင်း</dt><dd>{formatCatalogCurrency(deliveryFee)}</dd></div>}
-          <div className="checkout-purchased__total"><dt>စုစုပေါင်း</dt><dd>{quote === null ? '—' : formatCatalogCurrency(quote?.finalAmount ?? subtotal + deliveryFee)}</dd></div>
+          {quote?.policyVersion === 1 && <>
+            <div><dt>ပစ္စည်းဖိုး</dt><dd>{formatCatalogCurrency(subtotal)}</dd></div>
+            <div><dt>အခြေခံပို့ဆောင်ခ</dt><dd>{formatCatalogCurrency(quote.baseDeliveryFee)}</dd></div>
+            <div><dt>ဝန်ပိုကြေး <small>({quote.totalWeight} kg)</small></dt><dd>{formatCatalogCurrency(quote.additionalWeightCharge)}</dd></div>
+            <div><dt>ပို့ဆောင်ခ စုစုပေါင်း</dt><dd>{formatCatalogCurrency(quote.calculatedDeliveryFee)}</dd></div>
+          </>}
+          <div className="checkout-purchased__total"><dt>{courier ? 'ပစ္စည်းဖိုး စုစုပေါင်း' : 'စုစုပေါင်း'}</dt><dd>{quote === null ? '—' : formatCatalogCurrency(quote?.finalAmount ?? subtotal)}</dd></div>
         </dl>
+        {courier && <p>ပစ္စည်းဖိုးတွင် ပို့ဆောင်ခ မပါဝင်ပါ။ ပစ္စည်းရောက်ချိန်တွင် ပို့ဆောင်ခနှင့် ဝန်ပိုကြေးရှိပါက ထိုကြေးကိုပါ ပို့ဆောင်သူထံ တိုက်ရိုက်ပေးချေပါ။</p>}
       </section>
     </>
   )
@@ -321,8 +324,8 @@ function CheckoutFlow() {
   const addresses = session?.addresses ?? []
   const shippingAddress = addresses.find(({ id }) => id === addressId) ?? addresses[0]
   const quoteItems = cart.map(({ id, quantity }) => ({ productCode: id, quantity }))
-  const quoteKey = JSON.stringify([shippingAddress?.id, quoteItems])
-  const quote = session ? savedQuote && (savedQuote.key === quoteKey || submitting) ? savedQuote.value : null : undefined
+  const quoteKey = (version: number) => JSON.stringify([session?.user.id, shippingAddress, quoteItems, version])
+  const quote = session ? savedQuote && (savedQuote.key === quoteKey(savedQuote.value.policyVersion) || submitting) ? savedQuote.value : null : undefined
   const values = session ? {
     name: session.user.name,
     phone: session.user.phoneNumber,
@@ -377,7 +380,7 @@ function CheckoutFlow() {
           body: { addressId: shippingAddress.id, items: quoteItems }, signal,
         }),
         ({ quote }) => {
-          setSavedQuote({ key: quoteKey, value: quote })
+          setSavedQuote({ key: quoteKey(quote.policyVersion), value: quote })
           setReview(delivery)
           setStep(2)
         },
@@ -389,11 +392,36 @@ function CheckoutFlow() {
     setStep(2)
   }
 
+  async function recoverAttempt() {
+    if (!orderKey || submitting) return
+    setSubmitting(true)
+    try {
+      const key = orderKey + ':lookup'
+      const saved = localStorage.getItem(key)
+      if (!saved) throw new Error("No lookup reference")
+      const { attemptId, expectedTotal, items } = JSON.parse(saved)
+      const { order } = await customerRequest<{ order: PendingKbzpayOrder }>('checkout-attempt', {
+        body: { attemptId, expectedTotal },
+      })
+      if (localStorage.getItem(key) !== saved || localStorage.getItem(orderKey) !== 'submitting') return
+      const pending = { ...order, items }
+      localStorage.setItem(orderKey, JSON.stringify(pending))
+      localStorage.removeItem(key)
+      setOrderAttempt(pending)
+      void navigate('/checkout', { replace: true, state: { kbzpayReturn: true } })
+    } catch {
+      setSubmissionError('အော်ဒါကို အတည်မပြုနိုင်သေးပါ။ ဆိုင်နှင့် ဆက်သွယ်ပါ။')
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
   async function placeOrder() {
     if (attempt.current || !review || !payment || step !== 4 || quote === null) return
     // Recheck storage in case another tab submitted while this tab was reviewing.
     const previous = readOrderAttempt(orderKey)
-    if (previous === 'submitting') {
+    if (previous) {
+      if (previous !== 'submitting') void navigate('/checkout', { replace: true, state: { kbzpayReturn: true } })
       setOrderAttempt(previous)
       return
     }
@@ -405,7 +433,15 @@ function CheckoutFlow() {
 
     try {
       if (payment === 'kbz' && quote?.kbzpayOrdersEnabled && shippingAddress && orderKey) {
-        try { localStorage.setItem(orderKey, 'submitting') } catch {
+        const attemptId = quote.policyVersion === 2 ? crypto.randomUUID() : undefined
+        try {
+          if (attemptId) localStorage.setItem(orderKey + ':lookup', JSON.stringify({
+            attemptId, expectedTotal: quote.finalAmount,
+            items: quoteItems.map(({ productCode: id, quantity }) => ({ id, quantity })),
+          }))
+          else localStorage.removeItem(orderKey + ':lookup')
+          localStorage.setItem(orderKey, 'submitting')
+        } catch {
           setSubmissionError('Browser storage မရနိုင်သဖြင့် အော်ဒါတင်၍ မရပါ။')
           return
         }
@@ -423,7 +459,9 @@ function CheckoutFlow() {
         try {
           const { order } = await customerRequest<{ order: PendingKbzpayOrder }>('checkout-order', {
             body: { addressId: shippingAddress.id, items: quoteItems,
-              expectedTotal: quote.finalAmount, expectedDeliveryFee: quote.calculatedDeliveryFee },
+              expectedTotal: quote.finalAmount, policyVersion: quote.policyVersion,
+              ...(quote.policyVersion === 2 ? { attemptId, deliveryZone: quote.deliveryZone, address: shippingAddress.address }
+                : { expectedDeliveryFee: quote.calculatedDeliveryFee }) },
             signal: controller.signal,
           })
           const paymentUrl = trustedKbzpayPaymentUrl(order.paymentUrl)
@@ -432,6 +470,7 @@ function CheckoutFlow() {
             paymentUrl: paymentUrl ?? undefined }
           try {
             localStorage.setItem(orderKey, JSON.stringify(pending))
+            localStorage.removeItem(orderKey + ':lookup')
           } catch { /* The pending marker still guards against submitting again. */ }
           if (!controller.signal.aborted) {
             setOrderAttempt(pending)
@@ -446,12 +485,16 @@ function CheckoutFlow() {
           if (controller.signal.aborted) return
           if (failure instanceof CustomerAuthError && orderRejectedBeforeCreation.has(failure.code)) {
             try {
-              if (previous) localStorage.setItem(orderKey, JSON.stringify(previous))
-              else localStorage.removeItem(orderKey)
+              localStorage.removeItem(orderKey)
+              localStorage.removeItem(orderKey + ':lookup')
             } catch { /* Retain the marker if storage cannot be updated. */ }
             setOrderAttempt(readOrderAttempt(orderKey))
             setSubmissionError(authMessage(failure))
-            if (failure.code === 'checkout-quote-changed') setSavedQuote(null)
+            if (['checkout-quote-changed', 'delivery-unavailable', 'checkout-unavailable'].includes(failure.code)) {
+              setSavedQuote(null)
+              setStep(1)
+              quoteAction.setError(authMessage(failure))
+            }
           } else {
             setOrderAttempt('submitting')
             void navigate('/checkout', { replace: true, state: { kbzpayReturn: true } })
@@ -476,7 +519,7 @@ function CheckoutFlow() {
         return price === undefined ? item : { ...item, price, wholesaleTiers: undefined }
       })
       setOrder({ reference, delivery, payment, items: receiptItems,
-        total: cartAmount(receiptItems) + (quote?.calculatedDeliveryFee ?? 0) })
+        total: quote?.finalAmount ?? cartAmount(receiptItems) })
     } catch {
       attempt.current = null
       if (!controller.signal.aborted) setSubmissionError('စမ်းသပ်အော်ဒါ မဖန်တီးနိုင်ပါ။ ပြန်စမ်းပါ။')
@@ -493,11 +536,16 @@ function CheckoutFlow() {
         ? () => setPaymentLink(openPaymentLink(orderKey, orderAttempt.orderId, paymentLink.url)) : undefined} />
   }
 
+  const recovery = orderAttempt === 'submitting' && <>
+    <button className="account-secondary" disabled={submitting} onClick={() => void recoverAttempt()}>အော်ဒါ ပြန်စစ်မယ်</button>
+    {submissionError && <p role="alert">{submissionError}</p>}
+  </>
   if (kbzpayReturn && orderAttempt === 'submitting') {
     return (
       <section className="checkout-page checkout-flow">
         <PageHeading title="အော်ဒါ အခြေအနေ စစ်ပါ" />
         <div className="checkout-panel checkout-confirmation">
+          {recovery}
           <p role="status">အော်ဒါတင်ပြီးမပြီး အတည်မပြုနိုင်ပါ။ ထပ်မတင်ခင် အမှာစာစာရင်းကို စစ်ပါ။</p>
           <Link className="store-button" to="/order-history">မှာယူမှု အနှစ်ချုပ် ကြည့်မယ်</Link>
         </div>
@@ -574,6 +622,7 @@ function CheckoutFlow() {
 
       {orderAttempt === 'submitting' && !order && (
         <aside className="checkout-pending-order">
+          {recovery}
           <p role="status">အရင်အော်ဒါ တင်ပြီးမပြီး အတည်မပြုနိုင်ပါ။ အော်ဒါအသစ်မတင်ခင် မှာယူမှုစာရင်းကို စစ်ပါ။</p>
           <Link className="account-secondary" to="/order-history">မှာယူမှုစာရင်း ကြည့်မယ်</Link>
         </aside>
@@ -647,7 +696,7 @@ function CheckoutFlow() {
                 {submissionError && <p className="checkout-submit-error" role="alert">{submissionError}</p>}
               </>
             )}
-            {quote === null && <p className="checkout-submit-error" role="alert">စျေးခြင်း သို့မဟုတ် လိပ်စာ ပြောင်းသွားပါပြီ။ အဆင့် ၁ မှာ ပို့ဆောင်ခ ပြန်တွက်ပါ။</p>}
+            {quote === null && <p className="checkout-submit-error" role="alert">စျေးခြင်း သို့မဟုတ် လိပ်စာ ပြောင်းသွားပါပြီ။ အဆင့် ၁ မှာ ပြန်စစ်ပါ။</p>}
           </div>
         </>
       ) : (
@@ -735,7 +784,7 @@ function CheckoutFlow() {
           )}
           {step === 1 ? (
             <button className="checkout-bottom-bar__primary" type="submit" form="checkout-delivery-form" disabled={checking || quoteAction.pending}>
-              {quoteAction.pending ? <LoadingSpinner label="ပို့ဆောင်ခ တွက်နေပါတယ်…" inline /> : 'မှန်ကန်ပါတယ်'}
+              {quoteAction.pending ? <LoadingSpinner label="ပို့ဆောင်နိုင်မှု စစ်နေပါတယ်…" inline /> : 'မှန်ကန်ပါတယ်'}
             </button>
           ) : step === 2 ? (
             <button className="checkout-bottom-bar__primary" type="button" disabled={quote === null} onClick={(event) => {
