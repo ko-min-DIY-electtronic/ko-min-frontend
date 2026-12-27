@@ -280,6 +280,10 @@ export function TermsPage() {
         </section>
         <section className="checkout-panel">
           <h2>၂။ D.I.Y ပစ္စည်းများ တွင် အာမခံမပါဝင်ပါ။</h2>
+          <div className="terms-delivery">
+            <h2>၃။ ပို့ဆောင်ခနှင့် ပတ်သက်၍</h2>
+            <p>ပို့ဆောင်သူထံ ပို့ခတိုက်ရိုက်ပေးရမည့် အော်ဒါများတွင် Delivery ပို့ဆောင်ခ ထည့်မတွက်ထားပါ။ ပစ္စည်းလက်ခံချိန်တွင် ပို့ဆောင်သူထံ ပေးချေရပါမည်။</p>
+          </div>
           <p>* ပစ္စည်းများ ဝယ်ယူရာတွင် အထက်ဖော်ပြပါအချက်လက်များကို သဘောတူရန် လိုအပ်ပါတယ်။</p>
           <div className="terms-actions">
             <Link className="account-secondary terms-actions__button" to="/cart">သဘောမတူပါ</Link>

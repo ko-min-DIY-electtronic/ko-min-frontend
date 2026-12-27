@@ -501,6 +501,20 @@
   }
 }
 
+.terms-delivery {
+  padding: 1rem;
+  border: 1px solid #f4d898;
+  border-radius: 1rem;
+  background: #fff7e1;
+  color: #65420b;
+  line-height: 2;
+  overflow-wrap: anywhere;
+}
+
+.terms-delivery p {
+  margin: 0;
+}
+
 .terms-actions {
   display: flex;
   flex-wrap: wrap;
