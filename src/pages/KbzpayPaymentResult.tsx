@@ -21,6 +21,8 @@ type PaymentOrderDetail = {
   paymentMethod: string
   status: string
   total: number | null
+  courier?: boolean
+  paidAmount?: number | null
   kbzTradeStatus?: string
   checkoutItems?: PurchasedQuantity[]
 }
@@ -60,7 +62,7 @@ const messages = {
   },
 }
 
-type Result = Exclude<keyof typeof messages, 'blocked'> | { paidStatus: string }
+type Result = Exclude<keyof typeof messages, 'blocked'> | { paidStatus: string; courier?: boolean }
 
 const paidStatuses = new Set(['confirmed', 'on-delivery', 'success'])
 const failedStatuses = new Set(['cancelled', 'failed'])
@@ -125,7 +127,8 @@ export default function KbzpayPaymentResult({ pending, orderKey, successPage, bl
         }
 
         const status = order.status === 'confirm' ? 'confirmed' : order.status
-        if (paidStatuses.has(status) && (!order.kbzTradeStatus || order.kbzTradeStatus === 'PAY_SUCCESS')) {
+        if (paidStatuses.has(status) && order.kbzTradeStatus === 'PAY_SUCCESS'
+          && (!order.courier || order.paidAmount === pending.finalAmount)) {
           const items = pending.items?.length ? pending.items : order.checkoutItems
           const applied = items?.length
             ? await reconcilePaidOrder(pending.orderId, items, controller.signal)
@@ -134,7 +137,7 @@ export default function KbzpayPaymentResult({ pending, orderKey, successPage, bl
           stopped = applied
           retryOnReturn = !applied
           if (applied) rememberSettledOrder(orderKey, pending)
-          setResult(applied ? { paidStatus: status } : 'paid-cart-pending')
+          setResult(applied ? { paidStatus: status, courier: order.courier } : 'paid-cart-pending')
           return
         }
 
@@ -223,7 +226,10 @@ export default function KbzpayPaymentResult({ pending, orderKey, successPage, bl
 
   if (typeof result === 'object') {
     return successPage
-      ? <OrderSuccessPage orderId={pending.orderId} amount={pending.finalAmount} status={result.paidStatus} />
+      ? <>
+          <OrderSuccessPage orderId={pending.orderId} amount={pending.finalAmount} status={result.paidStatus} />
+          {result.courier && <p>ပစ္စည်းဖိုး ထပ်ပေးရန် မလိုပါ။ ပို့ခကို ပစ္စည်းလက်ခံချိန်တွင် ပို့ဆောင်သူထံ ပေးပါ။</p>}
+        </>
       : <Navigate to="/order-success" replace />
   }
 

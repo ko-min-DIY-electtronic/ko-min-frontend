@@ -13,6 +13,8 @@ import { formatCatalogCurrency } from '../utils/currency'
 import './OrderPages.css'
 
 interface OrderSummary {
+  courier?: boolean
+  status?: string
   id: string
   date: string
   total: number | null
@@ -20,6 +22,10 @@ interface OrderSummary {
 }
 
 interface OrderDetail extends OrderSummary {
+  paidAmount?: number | null
+  discount?: number | null
+  tax?: number | null
+  kbzTradeStatus?: string
   subtotal?: number | null
   baseDeliveryFee?: number | null
   deliveryFee?: number | null
@@ -108,7 +114,7 @@ export function OrderHistoryPage() {
   const { session, demoProfile, checking } = useCustomerSession()
   const lookup = useCustomerResource<{ orders: OrderSummary[] }>('orders', session?.user.id)
   const orders = session ? lookup.data?.orders : demoProfile ? demoOrders : undefined
-  const { reorderCart } = useShoppingStore()
+  const { reorderCart, getSnapshot } = useShoppingStore()
   const navigate = useNavigate()
   const active = useRef<AbortController | null>(null)
   const [pendingId, setPendingId] = useState('')
@@ -126,22 +132,29 @@ export function OrderHistoryPage() {
     try {
       const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(12000)])
       const { order } = await customerRequest<{ order: OrderDetail }>('orders/' + encodeURIComponent(id), { signal })
+      if (order.status !== 'success') throw new CustomerAuthError('order-unavailable')
       const quantities = new Map<string, number>()
       for (const item of order.checkoutItems ?? []) {
         quantities.set(item.id, (quantities.get(item.id) ?? 0) + item.quantity)
       }
-      const items = await Promise.all([...quantities].map(async ([code, quantity]): Promise<CartItem> => {
+      const cart = new Map(getSnapshot().cart.map(item => [item.id, item.quantity]))
+      const changes: string[] = []
+      const reviewed = await Promise.all([...quantities].map(async ([code, requested]): Promise<CartItem | null> => {
         const product = await loadProductDetail(code, signal)
-        if (!product || product.stockQuantity === null || product.stockQuantity < quantity) {
-          throw new CustomerAuthError('checkout-stock-unavailable')
-        }
+        const quantity = Math.min(requested, Math.max(0, (product?.stockQuantity ?? 0) - (cart.get(code) ?? 0)))
+        if (quantity < requested) changes.push(code + ' · ' + requested + ' → ' + quantity)
+        if (!product || !quantity) return null
         return {
           ...shoppingItem(product), quantity, price: getProductRetailPrice(product),
-          stockLimit: product.stockQuantity, wholesaleTiers: product.wholesaleTiers,
+          stockLimit: product.stockQuantity ?? 0, wholesaleTiers: product.wholesaleTiers,
           unitWeight: product.unitWeight ?? undefined, weightUnit: product.weightUnit,
         }
       }))
+      const items = reviewed.filter((item): item is CartItem => item !== null)
       if (!items.length) throw new CustomerAuthError('checkout-stock-unavailable')
+      if (signal.aborted || (changes.length && !window.confirm(
+        changes.join('\n') + '\nလက်ကျန်ရှိသလောက်သာ စျေးခြင်းထဲ ထည့်မလား။'
+      ))) return
       const result = await reorderCart(items, signal)
       if (controller.signal.aborted) return
       if (result === 'stock') throw new CustomerAuthError('checkout-stock-unavailable')
@@ -174,11 +187,12 @@ export function OrderHistoryPage() {
               {orders.map((order) => (
                 <li className="order-history__card" key={order.id}>
                   <h3><span className="order-history__icon"><OrderIcon /></span>{orderTitle(order.date)}</h3>
+                  {order.courier && <small>ပို့ခကို ပို့ဆောင်သူထံ ပေးရန်</small>}
                   <div className="order-history__actions">
-                    <button className="account-secondary" type="button" disabled={!session || !!pendingId}
+                    {order.status === 'success' && <button className="account-secondary" type="button" disabled={!session || !!pendingId}
                       onClick={() => { void reorder(order.id) }}>
                       {pendingId === order.id ? <LoadingSpinner inline label="စျေးခြင်းထဲ ထည့်နေပါတယ်…" /> : 'အော်ဒါ ပြန်မှာမယ်'}
-                    </button>
+                    </button>}
                     <Link className="account-primary" to={'/order-detail/' + encodeURIComponent(order.id)}>အော်ဒါ အသေးစိတ်</Link>
                   </div>
                 </li>
@@ -218,11 +232,21 @@ function OrderBreakdown({ order }: { order: OrderDetail }) {
       <section className="order-detail__card">
         <h2>အော်ဒါ အကျဉ်းချုပ်</h2>
         <dl className="order-detail__totals">
-          <div><dt>စုစုပေါင်း</dt><dd>{amount(subtotal)}</dd></div>
-          <div><dt>ပို့ဆောင်ခ</dt><dd>{amount(delivery)}</dd></div>
-          {extra !== null && extra > 0 && <div><dt>အပိုဝန်ဆောင်ခ</dt><dd>{amount(extra)}</dd></div>}
-          <div className="order-detail__total"><dt>စုစုပေါင်း</dt><dd>{amount(order.total)}</dd></div>
+          {order.courier ? (
+            <div><dt>ဆိုင်သို့ ပေးပြီးငွေ</dt><dd>{amount(order.paidAmount ?? null)}</dd></div>
+          ) : <>
+            <div><dt>ပစ္စည်းဖိုး</dt><dd>{amount(subtotal)}</dd></div>
+            <div><dt>ပို့ဆောင်ခ</dt><dd>{amount(delivery)}</dd></div>
+            {extra !== null && extra > 0 && <div><dt>အပိုဝန်ဆောင်ခ</dt><dd>{amount(extra)}</dd></div>}
+            {!!order.discount && <div><dt>လျှော့ငွေ</dt><dd>−{amount(order.discount)}</dd></div>}
+            {!!order.tax && <div><dt>အခွန်</dt><dd>{amount(order.tax)}</dd></div>}
+          </>}
+          <div className="order-detail__total"><dt>{order.courier ? 'ပစ္စည်းဖိုး စုစုပေါင်း' : 'စုစုပေါင်း'}</dt><dd>{amount(order.total)}</dd></div>
         </dl>
+        {order.courier && order.status !== 'cancelled' && (
+          <p>{order.kbzTradeStatus === 'PAY_SUCCESS' && order.paidAmount === order.total && 'ပစ္စည်းဖိုး ထပ်ပေးရန် မလိုပါ။ '}
+            ပစ္စည်းလက်ခံချိန်တွင် ပို့ခနှင့် ဝန်ပိုကြေးရှိပါက ပို့ဆောင်သူထံ တိုက်ရိုက်ပေးချေပါ။</p>
+        )}
       </section>
     </div>
   )

@@ -411,6 +411,7 @@ export function createCustomerAuthHandler(
     return {
       id,
       status: trimField(item?.status),
+      courier: item?.deliveryPaymentType === 'pay_to_courier',
       date: trimField(item?.createdAt),
       total: nonNegativeAmount(item?.finalAmount) ?? nonNegativeAmount(item?.totalAmount),
       paymentMethod: trimField(item?.paymentMethod),
@@ -687,7 +688,9 @@ export function createCustomerAuthHandler(
     const items = Array.isArray(data.products) ? data.products.flatMap((value) => {
       const item = record(value)
       const name = trimField(item?.name)
-      const price = nonNegativeAmount(item?.unitPrice)
+      const unit = nonNegativeAmount(item?.unitPrice)
+      const discount = item?.isDiscounted ? nonNegativeAmount(item?.discountPercentage) : 0
+      const price = unit !== null && discount !== null && discount <= 100 ? unit * (1 - discount / 100) : null
       const quantity = nonNegativeAmount(item?.quantity)
       return name && price !== null && quantity ? [{ name, price, quantity }] : []
     }) : []
@@ -704,6 +707,9 @@ export function createCustomerAuthHandler(
       baseDeliveryFee: nonNegativeAmount(delivery?.baseDeliveryFee),
       deliveryFee: nonNegativeAmount(delivery?.calculatedDeliveryFee),
       extraDeliveryFee: nonNegativeAmount(delivery?.additionalWeightCharge),
+      paidAmount: nonNegativeAmount(data.paidAmount),
+      discount: nonNegativeAmount(data.discount),
+      tax: nonNegativeAmount(data.tax),
       kbzTradeStatus: trimField(data.kbz_trade_status),
     } })
   }

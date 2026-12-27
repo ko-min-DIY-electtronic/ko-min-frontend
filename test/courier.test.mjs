@@ -1,3 +1,4 @@
+import { trustedKbzpayPaymentUrl } from '../src/utils/kbzpayUrl.ts'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { createCustomerAuthHandler } from '../server/customerAuth.ts'
@@ -22,17 +23,25 @@ test('web quote, old tab, goods-only checkout and timeout lookup use the same po
     if (path === '/delivery/matcher') return Response.json({ status: 'success',
       data: courier ? zone : { ...zone, deliveryFee: 3000, additionalWeightCharge: 1000 } })
     if (path === '/stocks/LED') return ok(product)
+    const details = { ...saved, _id: saved.orderId, userId: user._id, status: 'confirmed',
+      products: [{ name: 'Lamp', productCode: 'LED', unitPrice: 900, quantity: 7 }], subTotal: 6300,
+      paidAmount: 6300, kbz_trade_status: 'PAY_SUCCESS', delivery: { calculatedDeliveryFee: null } }
+    if (path === '/user/orders') return ok({ orders: [details, { _id: '6'.repeat(24), finalAmount: 54000 }] })
+    if (path === '/order/' + saved.orderId) return ok(details)
     if (path === '/checkout/attempt/test_attempt_id') return ok(saved)
     if (path === '/order') {
       posts.push(JSON.parse(init.body))
-      return Response.json({ success: true, data: saved }, { status: 201 })
+      return Response.json({ success: true, data: { ...saved, kpay: {
+        result: 'SUCCESS', appid: 'mock', merch_code: 'shop', nonce_str: 'mock', prepay_id: 'fixture',
+        timestamp: '123456', sign: 'mock+test',
+      } } }, { status: 201 })
     }
     throw Error('Unexpected mock path ' + path)
   })
   const claims = Buffer.from(JSON.stringify({ id: user._id, role: 'user', exp: 4102444800 })).toString('base64url')
   const handler = createCustomerAuthHandler('https://mock.invalid', true)
   async function call(action, body) {
-    const req = { method: 'POST', headers: { host: 'localhost', origin: 'http://localhost',
+    const req = { method: action.startsWith('orders') ? 'GET' : 'POST', headers: { host: 'localhost', origin: 'http://localhost',
       cookie: '__Host-komin-customer=a.' + claims + '.b', 'content-type': 'application/json' },
       socket: { remoteAddress: '127.0.0.1' }, async *[Symbol.asyncIterator]() { yield JSON.stringify(body) } }
     let result
@@ -52,8 +61,20 @@ test('web quote, old tab, goods-only checkout and timeout lookup use the same po
   zone.reachable = false
   assert.equal((await call('checkout-order', draft)).code, 'delivery-unavailable')
   zone.reachable = true
-  assert.equal((await call('checkout-order', draft)).order.orderId, saved.orderId)
+  const { order: submitted } = await call('checkout-order', draft)
+  assert.equal(submitted.orderId, saved.orderId)
+  const payment = new URL(trustedKbzpayPaymentUrl(submitted.paymentUrl))
+  assert.equal(payment.origin + payment.pathname, 'https://komindiystore.com/kpay-redirect')
+  assert.equal(payment.searchParams.get('sign'), 'mock+test')
+  assert.equal(trustedKbzpayPaymentUrl('https://mock.invalid/kpay-redirect'), null)
   assert.equal((await call('checkout-attempt', draft)).order.orderId, saved.orderId)
+  const history = await call('orders')
+  assert.deepEqual(history.orders.map(o => [o.courier, o.total]), [[true, 6300], [false, 54000]])
+  const { order } = await call('orders/' + saved.orderId)
+  assert.equal(order.kbzTradeStatus, 'PAY_SUCCESS')
+  assert.equal(order.paidAmount, 6300)
+  assert.equal(order.deliveryFee, null)
+  assert.equal(order.items[0].price * order.items[0].quantity, 6300)
   assert.equal(posts.length, 1)
   assert.equal(posts[0].address, 'Street')
   assert.equal(posts[0].expectedTotal, 6300)
