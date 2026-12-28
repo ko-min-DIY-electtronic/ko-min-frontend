@@ -14,6 +14,7 @@ export type PendingKbzpayOrder = {
   finalAmount: number
   items?: PurchasedQuantity[]
   paymentUrl?: string
+  paymentMethod?: string
 }
 
 type PaymentOrderDetail = {
@@ -24,6 +25,7 @@ type PaymentOrderDetail = {
   courier?: boolean
   paidAmount?: number | null
   kbzTradeStatus?: string
+  paymentReview?: boolean
   checkoutItems?: PurchasedQuantity[]
 }
 
@@ -75,7 +77,7 @@ function rememberSettledOrder(key: string, order: PendingKbzpayOrder) {
     const stored = localStorage.getItem(key)
     if (!stored || JSON.parse(stored)?.orderId !== order.orderId) return
     // A WebView return can arrive after the original tab already showed the result.
-    localStorage.setItem(key, JSON.stringify({ orderId: order.orderId, finalAmount: order.finalAmount, items: order.items, settled: true }))
+    localStorage.setItem(key, JSON.stringify({ orderId: order.orderId, finalAmount: order.finalAmount, paymentMethod: order.paymentMethod, items: order.items, settled: true }))
     sessionStorage.removeItem(key)
   } catch { /* The cart has its own durable marker for a later reconciliation retry. */ }
 }
@@ -87,6 +89,8 @@ export default function KbzpayPaymentResult({ pending, orderKey, successPage, bl
   blocked: boolean
   reopen?: () => void
 }) {
+  const guest = orderKey === 'komin-guest-order'
+  const cash = pending.paymentMethod === 'cash-on-delivery'
   const { reconcilePaidOrder } = useShoppingStore()
   const { clear } = useCustomerSession()
   const [result, setResult] = useState<Result>('checking')
@@ -110,10 +114,11 @@ export default function KbzpayPaymentResult({ pending, orderKey, successPage, bl
 
       try {
         const { order } = await customerRequest<{ order: PaymentOrderDetail }>(
-          'orders/' + encodeURIComponent(pending.orderId), { signal: controller.signal },
+          guest ? 'guest-status' : 'orders/' + encodeURIComponent(pending.orderId),
+          { ...(guest && { body: { orderId: pending.orderId } }), signal: controller.signal },
         )
         if (controller.signal.aborted) return
-        if (order.id !== pending.orderId || order.paymentMethod !== 'k-pay' || order.total !== pending.finalAmount) {
+        if (order.id !== pending.orderId || order.paymentReview || order.paymentMethod !== (pending.paymentMethod ?? 'k-pay') || order.total !== pending.finalAmount) {
           retryOnReturn = true
           setResult('error')
           return
@@ -127,8 +132,9 @@ export default function KbzpayPaymentResult({ pending, orderKey, successPage, bl
         }
 
         const status = order.status === 'confirm' ? 'confirmed' : order.status
-        if (paidStatuses.has(status) && order.kbzTradeStatus === 'PAY_SUCCESS'
-          && (!order.courier || order.paidAmount === pending.finalAmount)) {
+        if (cash ? status === 'pending' || paidStatuses.has(status)
+          : paidStatuses.has(status) && (guest || order.kbzTradeStatus === 'PAY_SUCCESS')
+            && (!order.courier || order.paidAmount === pending.finalAmount)) {
           const items = pending.items?.length ? pending.items : order.checkoutItems
           const applied = items?.length
             ? await reconcilePaidOrder(pending.orderId, items, controller.signal)
@@ -222,13 +228,13 @@ export default function KbzpayPaymentResult({ pending, orderKey, successPage, bl
       window.removeEventListener('komin:kbzpay-return', resume)
       document.removeEventListener('visibilitychange', onVisibilityChange)
     }
-  }, [orderKey, pending, reconcilePaidOrder, run])
+  }, [orderKey, pending, reconcilePaidOrder, run, guest, cash])
 
   if (typeof result === 'object') {
     return successPage
       ? <>
-          <OrderSuccessPage orderId={pending.orderId} amount={pending.finalAmount} status={result.paidStatus} />
-          {result.courier && <p>ပစ္စည်းဖိုး ထပ်ပေးရန် မလိုပါ။ ပို့ခကို ပစ္စည်းလက်ခံချိန်တွင် ပို့ဆောင်သူထံ ပေးပါ။</p>}
+          <OrderSuccessPage guest={guest} orderId={pending.orderId} amount={pending.finalAmount} status={result.paidStatus} />
+          {result.courier && <p>{cash ? 'ပစ္စည်းလက်ခံချိန်တွင် ပစ္စည်းဖိုး ပေးချေပါ။' : 'ပစ္စည်းဖိုး ထပ်ပေးရန် မလိုပါ။'}  ပို့ခကို ပစ္စည်းလက်ခံချိန်တွင် ပို့ဆောင်သူထံ ပေးပါ။</p>}
         </>
       : <Navigate to="/order-success" replace />
   }
@@ -288,7 +294,7 @@ export default function KbzpayPaymentResult({ pending, orderKey, successPage, bl
           <button className={retry ? 'payment-result__button payment-result__button--outline' : 'payment-result__button'}
             type="button" onClick={reopen}>KBZPay ဖြင့် ဆက်ငွေချေမယ်</button>
         )}
-        {(retry || paymentLinkMissing) && (
+        {!guest && (retry || paymentLinkMissing) && (
           <Link className="payment-result__button payment-result__button--outline" to={'/order-detail/' + pending.orderId}>
             အမှာစာ အသေးစိတ် ကြည့်မယ်
           </Link>

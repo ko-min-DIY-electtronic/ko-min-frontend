@@ -170,6 +170,7 @@
   font-weight: 650;
 }
 
+.checkout-field select,
 .checkout-field input,
 .checkout-field textarea {
   width: 100%;

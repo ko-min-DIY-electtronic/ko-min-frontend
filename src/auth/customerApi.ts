@@ -23,7 +23,7 @@ export type DeliveryQuote = ({
   subTotal: number
   finalAmount: number
   prices: { productCode: string; unitPrice: number }[]
-  kbzpayOrdersEnabled: boolean
+  methods: string[]
 }
 
 export class CustomerAuthError extends Error {

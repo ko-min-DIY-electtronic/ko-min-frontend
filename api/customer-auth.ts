@@ -3,7 +3,6 @@ import { createCustomerAuthHandler, customerAuthPrefix } from '../server/custome
 
 const handle = createCustomerAuthHandler(
   process.env.VITE_API_BASE_URL,
-  process.env.KOMIN_KBZPAY_ORDER_ENABLED === 'true',
   process.env.KOMIN_LOCAL_DELIVERY_WEIGHT_STEP_KG,
   // Vercel terminates TLS before forwarding the request to the Node.js function.
   { trustForwardedHttps: true },

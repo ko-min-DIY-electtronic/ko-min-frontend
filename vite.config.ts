@@ -16,7 +16,6 @@ export default defineConfig(({ mode }) => ({
   plugins: [
     customerAuthPlugin(
       process.env.VITE_API_BASE_URL ?? loadEnv(mode, process.cwd()).VITE_API_BASE_URL,
-      (process.env.KOMIN_KBZPAY_ORDER_ENABLED ?? loadEnv(mode, process.cwd(), 'KOMIN_').KOMIN_KBZPAY_ORDER_ENABLED) === 'true',
       process.env.KOMIN_LOCAL_DELIVERY_WEIGHT_STEP_KG ?? loadEnv(mode, process.cwd(), 'KOMIN_').KOMIN_LOCAL_DELIVERY_WEIGHT_STEP_KG,
     ),
     react(),

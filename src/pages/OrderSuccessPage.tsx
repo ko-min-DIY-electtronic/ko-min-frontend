@@ -6,9 +6,10 @@ interface OrderSuccessProps {
   orderId: string
   amount: number
   status: string
+  guest?: boolean
 }
 
-export default function OrderSuccessPage({ orderId, amount, status }: OrderSuccessProps) {
+export default function OrderSuccessPage({ orderId, amount, status, guest }: OrderSuccessProps) {
   return (
     <section className="payment-result payment-result--success">
       <div className="payment-result__content">
@@ -29,7 +30,7 @@ export default function OrderSuccessPage({ orderId, amount, status }: OrderSucce
         </div>
       </div>
       <div className="payment-result__actions">
-        <Link className="payment-result__button payment-result__button--outline" to={'/order-detail/' + orderId}>
+        <Link className="payment-result__button payment-result__button--outline" to={guest ? '/cart' : '/order-detail/' + orderId}>
           အော်ဒါအသေးစိတ်
         </Link>
         <Link className="payment-result__button" to="/">အခြား ပစ္စည်းတွေကြည့်မယ်</Link>

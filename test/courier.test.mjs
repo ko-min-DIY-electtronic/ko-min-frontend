@@ -18,6 +18,7 @@ test('web quote, old tab, goods-only checkout and timeout lookup use the same po
     const path = url.pathname
     const ok = data => Response.json({ success: true, data })
     if (path === '/user-profile/' + user._id) return ok({ user, userAddressInfo: [address] })
+    if (path === '/switches') return Response.json({ status: 'success', data: [{ name: 'cod', value: true }, { name: 'kpay', value: true }] })
     if (path === '/checkout/policy') return ok(courier ? { mode: 'pay_to_courier', policyVersion: 2 }
       : { mode: 'legacy', policyVersion: 1 })
     if (path === '/delivery/matcher') return Response.json({ status: 'success',
@@ -39,7 +40,7 @@ test('web quote, old tab, goods-only checkout and timeout lookup use the same po
     throw Error('Unexpected mock path ' + path)
   })
   const claims = Buffer.from(JSON.stringify({ id: user._id, role: 'user', exp: 4102444800 })).toString('base64url')
-  const handler = createCustomerAuthHandler('https://mock.invalid', true)
+  const handler = createCustomerAuthHandler('https://mock.invalid')
   async function call(action, body) {
     const req = { method: action.startsWith('orders') ? 'GET' : 'POST', headers: { host: 'localhost', origin: 'http://localhost',
       cookie: '__Host-komin-customer=a.' + claims + '.b', 'content-type': 'application/json' },

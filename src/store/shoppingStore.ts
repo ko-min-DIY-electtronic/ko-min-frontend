@@ -155,7 +155,7 @@ function createShoppingStore(scope: string | null) {
 
   function reconcilePaidOrder(orderId: string, items: Pick<CartItem, 'id' | 'quantity'>[], signal: AbortSignal) {
     return withStorageLock(() => {
-      if (!scope?.startsWith('customer:') || signal.aborted || !items.length) return false
+      if (!scope || signal.aborted || !items.length) return false
       const saved = readStorage()
       if (!saved.data) {
         publish(snapshot, saved.issue)

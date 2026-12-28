@@ -1,11 +1,10 @@
-import { type FormEvent, type ReactNode, useEffect, useRef, useState } from 'react'
+import { type FormEvent, useEffect, useRef, useState } from 'react'
 import { Navigate, useLocation, useMatch, useNavigate } from 'react-router'
 import Link from '../components/StoreLink'
 import { authMessage, CustomerAuthError, customerRequest, formatShippingAddress, isValidPhone, type DeliveryQuote } from '../auth/customerApi'
 import { useCustomerSession } from '../auth/session'
 import { useAuthAction } from '../auth/useAuthAction'
 import LoadingSpinner from '../components/LoadingSpinner'
-import CatalogImage from '../components/CatalogImage'
 import PageHeading from '../components/PageHeading'
 import CheckoutAddressPage, { CheckoutDetailIcon } from './CheckoutAddressDialog'
 import KbzpayPaymentResult, { type PendingKbzpayOrder } from './KbzpayPaymentResult'
@@ -23,15 +22,16 @@ interface DeliveryDetails {
 }
 
 const paymentOptions = {
-  cod: 'အိမ်အရောက်ငွေချေ (စမ်းသပ်)',
-  kbz: 'KBZPay (စမ်းသပ်)',
+  cod: 'အိမ်အရောက်ငွေချေ',
+  kbz: 'KBZPay',
 } as const
 
 const paymentChoices = [
+  { value: 'cod', label: paymentOptions.cod },
   { value: 'kbz', label: 'ငွေကြိုရှင်း' },
 ] as const
 
-type DemoPayment = keyof typeof paymentOptions
+type Payment = keyof typeof paymentOptions
 type CheckoutStep = 1 | 2 | 3 | 4
 type OrderAttempt = 'submitting' | PendingKbzpayOrder | null
 
@@ -50,7 +50,7 @@ function readOrderAttempt(key: string | null, includeSettled = false): OrderAtte
       return typeof id === 'string' && id && typeof quantity === 'number'
         && Number.isSafeInteger(quantity) && quantity > 0 ? [{ id, quantity }] : []
     }) : undefined
-    return { orderId: order.orderId, finalAmount: order.finalAmount,
+    return { orderId: order.orderId, finalAmount: order.finalAmount, paymentMethod: order.paymentMethod,
       items: items?.length === order.items?.length ? items : undefined,
       paymentUrl: order.settled === true ? undefined : trustedKbzpayPaymentUrl(order.paymentUrl) ?? undefined }
   } catch {
@@ -116,14 +116,6 @@ const orderRejectedBeforeCreation = new Set([
   'checkout-quote-changed', 'checkout-order-rejected', 'secure-origin-required',
 ])
 
-interface DemoOrder {
-  reference: string
-  payment: DemoPayment
-  delivery: DeliveryDetails
-  items: CartItem[]
-  total: number
-}
-
 type DeliveryErrors = Partial<Record<keyof DeliveryDetails, string>>
 
 function CheckoutInfoCard({ label, value, icon, wide }: {
@@ -137,34 +129,6 @@ function CheckoutInfoCard({ label, value, icon, wide }: {
       </dt>
       <dd>{value || '—'}</dd>
     </div>
-  )
-}
-
-function CheckoutSummary({ items, total, children }: { items: CartItem[]; total: number; children: ReactNode }) {
-  return (
-    <section className="checkout-panel checkout-summary" aria-labelledby="checkout-summary-title">
-      <h2 id="checkout-summary-title">အော်ဒါ အကျဉ်းချုပ်</h2>
-      <ul className="checkout-summary__items">
-        {items.map((item) => {
-          const { id, image, name, quantity } = item
-          const price = cartUnitPrice(item)
-          return (
-            <li key={id}>
-              <div className="checkout-summary__photo">
-                <CatalogImage src={image} sizes="56px" />
-              </div>
-              <div className="checkout-summary__item">
-                <h3>{name}</h3>
-                <p>{quantity} × {formatCatalogCurrency(price)}</p>
-              </div>
-              <strong>{formatCatalogCurrency(price * quantity)}</strong>
-            </li>
-          )
-        })}
-      </ul>
-      <p className="checkout-summary__total"><span>စုစုပေါင်း</span><strong>{formatCatalogCurrency(total)}</strong></p>
-      {children}
-    </section>
   )
 }
 
@@ -213,7 +177,7 @@ function PurchasedItems({ items, review = false, quote }: { items: CartItem[]; r
 function CheckoutReview({ delivery, items, payment, submitting, onChangePayment, quote }: {
   delivery: DeliveryDetails
   items: CartItem[]
-  payment: DemoPayment
+  payment: Payment
   submitting: boolean
   onChangePayment: () => void
   quote?: DeliveryQuote | null
@@ -251,8 +215,7 @@ function CheckoutReview({ delivery, items, payment, submitting, onChangePayment,
             <dd>{cash ? 'ငွေသား' : <img src={import.meta.env.BASE_URL + 'kpay.png'} width="32" height="32" alt="KBZPay" />}</dd>
           </div>
         </dl>
-        <p className="checkout-payment__note">{!cash && quote?.kbzpayOrdersEnabled
-          ? 'KBZPay ဖြင့် ငွေချေရမည့် အော်ဒါ' : 'စမ်းသပ် အော်ဒါ။ KBZPay ငွေချေမှု မဖွင့်ရသေးပါ။'}</p>
+        <p className="checkout-payment__note">{paymentOptions[payment]}</p>
       </section>
     </>
   )
@@ -301,13 +264,13 @@ export default function CheckoutPage() {
 }
 
 function CheckoutFlow() {
-  const { cart, actions: { takeCartForDemoCheckout } } = useShopping()
-  const { checking, session, demoProfile } = useCustomerSession()
+  const { cart } = useShopping()
+  const { checking, session } = useCustomerSession()
   const { state } = useLocation()
   const successPage = useMatch('/order-success') !== null
   const kbzpayReturn = successPage || state?.kbzpayReturn === true
   const navigate = useNavigate()
-  const orderKey = session ? 'komin-kbzpay-order:' + session.user.id : null
+  const orderKey = session ? 'komin-kbzpay-order:' + session.user.id : checking ? null : 'komin-guest-order'
   const [orderAttempt, setOrderAttempt] = useState(() => readOrderAttempt(orderKey, kbzpayReturn))
   const [paymentLink, setPaymentLink] = useState(() => readPaymentLink(orderKey, orderAttempt))
   const [draft, setDraft] = useState<Partial<DeliveryDetails>>({})
@@ -315,40 +278,72 @@ function CheckoutFlow() {
   const [submissionError, setSubmissionError] = useState('')
   const [submitting, setSubmitting] = useState(false)
   const [step, setStep] = useState<CheckoutStep>(1)
-  const [payment, setPayment] = useState<DemoPayment>('kbz')
+  const [selection, setPayment] = useState<Payment | ''>('')
+  const [methods, setMethods] = useState<string[]>([])
+  const [zones, setZones] = useState<{ id: string; city: string; township: string }[]>([])
+  const [city, setCity] = useState('')
+  const [reload, setReload] = useState(0)
+  const guest = !session
+  const [optionsError, setOptionsError] = useState(false)
   const [addressId, setAddressId] = useState('')
   const [savedQuote, setSavedQuote] = useState<{ key: string; value: DeliveryQuote } | null>(null)
   const quoteAction = useAuthAction()
   const addingAddress = useMatch('/checkout/add-address') !== null
   const [review, setReview] = useState<DeliveryDetails | null>(null)
-  const [order, setOrder] = useState<DemoOrder | null>(null)
   const attempt = useRef<AbortController | null>(null)
-  const confirmation = useRef<HTMLDivElement>(null)
   const reviewPanel = useRef<HTMLDivElement>(null)
   const addresses = session?.addresses ?? []
-  const shippingAddress = addresses.find(({ id }) => id === addressId) ?? addresses[0]
+  const zone = zones.find(z => z.id === addressId && z.city === city)
+  const shippingAddress = session ? addresses.find(({ id }) => id === addressId) ?? addresses[0]
+    : zone && { ...zone, note: '', address: draft.address?.trim() ?? '' }
   const quoteItems = cart.map(({ id, quantity }) => ({ productCode: id, quantity }))
   const quoteKey = (version: number) => JSON.stringify([session?.user.id, shippingAddress, quoteItems, version])
-  const quote = session ? savedQuote && (savedQuote.key === quoteKey(savedQuote.value.policyVersion) || submitting) ? savedQuote.value : null : undefined
+  const quote = savedQuote && (savedQuote.key === quoteKey(savedQuote.value.policyVersion) || submitting) ? savedQuote.value : null
+  const choices = paymentChoices.filter(({ value }) => value === 'cod'
+    ? quote?.policyVersion === 2 && methods.includes('cash-on-delivery') : methods.includes('k-pay'))
+  const payment = choices.some(c => c.value === selection) ? selection : choices.length === 1 && !selection ? choices[0].value : ''
+
+  useEffect(() => {
+    if (checking || orderAttempt || (step < 3 && (!guest || step !== 1))) return
+    const controller = new AbortController()
+    let version = 0
+    async function load() {
+      const current = ++version
+      setMethods([])
+      try {
+        const data = await customerRequest<{ methods: string[]; zones?: typeof zones }>(
+          guest ? 'guest-options' : 'checkout-methods', { body: {}, signal: controller.signal })
+        if (controller.signal.aborted || current !== version) return
+        if (guest) setZones(data.zones ?? [])
+        setMethods(data.methods)
+        setOptionsError(false)
+      } catch {
+        if (!controller.signal.aborted && current === version) setOptionsError(true)
+      }
+    }
+    void load()
+    window.addEventListener('focus', load)
+    return () => { controller.abort(); window.removeEventListener('focus', load) }
+  }, [guest, step, checking, reload, orderAttempt])
+
   const values = session ? {
     name: session.user.name,
     phone: session.user.phoneNumber,
     address: shippingAddress ? formatShippingAddress(shippingAddress) : '',
   } : {
-    name: draft.name ?? demoProfile?.name ?? '',
-    phone: draft.phone ?? demoProfile?.phone ?? '',
-    address: draft.address ?? demoProfile?.address ?? '',
+    name: draft.name ?? '',
+    phone: draft.phone ?? '',
+    address: draft.address ?? '',
   }
 
   useEffect(() => () => attempt.current?.abort(), [])
 
   useEffect(() => {
-    if (order) confirmation.current?.focus()
-    else if (step > 1) {
+    if (step > 1) {
       reviewPanel.current?.focus()
       window.scrollTo(0, 0)
     }
-  }, [order, step])
+  }, [step])
 
   function edit(field: keyof DeliveryDetails, value: string) {
     setDraft((current) => ({ ...current, [field]: value }))
@@ -368,6 +363,10 @@ function CheckoutFlow() {
       invalid.phone = 'ဂဏန်း ၇ လုံးမှ ၁၅ လုံးအတွင်း ဖုန်းနံပါတ် ထည့်ပါ'
     }
     if (!delivery.address) invalid.address = session ? 'ပို့ဆောင်ရမယ့် လိပ်စာ ထည့်ပြီး ရွေးပါ' : 'ပို့ဆောင်ရမည့် လိပ်စာ ထည့်ပါ'
+    if (!session && !zone) invalid.address = 'မြို့နှင့် မြို့နယ် ရွေးပါ'
+    if (!session && !/^09\d{7,9}$/.test(delivery.phone.replace(/[၀-၉]/g, d => String(d.charCodeAt(0) - 4160)).replace(/[ -]/g, '').replace(/^\+959/, '09'))) {
+      invalid.phone = 'မြန်မာ ဖုန်းနံပါတ် မှန်ကန်စွာ ထည့်ပါ'
+    }
     setErrors(invalid)
 
     const firstError = Object.keys(invalid)[0]
@@ -378,22 +377,21 @@ function CheckoutFlow() {
       return
     }
 
-    if (session && shippingAddress) {
+    if (shippingAddress) {
       void quoteAction.run(
         (signal) => customerRequest<{ quote: DeliveryQuote }>('delivery-quote', {
-          body: { addressId: shippingAddress.id, items: quoteItems }, signal,
+          body: { guest, address: shippingAddress.address, addressId: shippingAddress.id, items: quoteItems }, signal,
         }),
         ({ quote }) => {
           setSavedQuote({ key: quoteKey(quote.policyVersion), value: quote })
-          setReview(delivery)
+          setReview({ ...delivery, address: formatShippingAddress(shippingAddress) })
+          setPayment('')
+          setMethods(quote.methods)
           setStep(2)
         },
       )
       return
     }
-    setDraft(delivery)
-    setReview(delivery)
-    setStep(2)
   }
 
   async function recoverAttempt() {
@@ -405,7 +403,7 @@ function CheckoutFlow() {
       if (!saved) throw new Error("No lookup reference")
       const { attemptId, expectedTotal, items } = JSON.parse(saved)
       const { order } = await customerRequest<{ order: PendingKbzpayOrder }>('checkout-attempt', {
-        body: { attemptId, expectedTotal },
+        body: { guest, attemptId, expectedTotal },
       })
       if (localStorage.getItem(key) !== saved || localStorage.getItem(orderKey) !== 'submitting') return
       const pending = { ...order, items }
@@ -429,14 +427,13 @@ function CheckoutFlow() {
       setOrderAttempt(previous)
       return
     }
-    const delivery = review
     const controller = new AbortController()
     attempt.current = controller
     setSubmitting(true)
     setSubmissionError('')
 
     try {
-      if (payment === 'kbz' && quote?.kbzpayOrdersEnabled && shippingAddress && orderKey) {
+      if (shippingAddress && orderKey) {
         const attemptId = quote.policyVersion === 2 ? crypto.randomUUID() : undefined
         try {
           if (attemptId) localStorage.setItem(orderKey + ':lookup', JSON.stringify({
@@ -453,7 +450,7 @@ function CheckoutFlow() {
         const openInWebView = getKbzpayWebViewOpener()
         let paymentTab: Window | null = null
         try {
-          if (!openInWebView) paymentTab = window.open('about:blank', '_blank')
+          if (payment === 'kbz' && !openInWebView) paymentTab = window.open('about:blank', '_blank')
           if (paymentTab) {
             paymentTab.opener = null
             paymentTab.document.title = 'KBZPay'
@@ -462,14 +459,16 @@ function CheckoutFlow() {
         } catch { /* A blocked tab does not stop order creation. */ }
         try {
           const { order } = await customerRequest<{ order: PendingKbzpayOrder }>('checkout-order', {
-            body: { addressId: shippingAddress.id, items: quoteItems,
+            body: { guest, ...(guest && { name: review.name, phone: review.phone }),
+              paymentMethod: payment === 'cod' ? 'cash-on-delivery' : 'k-pay',
+              addressId: shippingAddress.id, items: quoteItems,
               expectedTotal: quote.finalAmount, policyVersion: quote.policyVersion,
               ...(quote.policyVersion === 2 ? { attemptId, deliveryZone: quote.deliveryZone, address: shippingAddress.address }
                 : { expectedDeliveryFee: quote.calculatedDeliveryFee }) },
             signal: controller.signal,
           })
           const paymentUrl = trustedKbzpayPaymentUrl(order.paymentUrl)
-          const pending = { orderId: order.orderId, finalAmount: order.finalAmount,
+          const pending = { orderId: order.orderId, paymentMethod: order.paymentMethod, finalAmount: order.finalAmount,
             items: quoteItems.map(({ productCode: id, quantity }) => ({ id, quantity })),
             paymentUrl: paymentUrl ?? undefined }
           try {
@@ -508,32 +507,16 @@ function CheckoutFlow() {
         }
         return
       }
-      const random = crypto.getRandomValues(new Uint32Array(1))[0].toString(36).toUpperCase()
-      const reference = 'DEMO-' + Date.now() + '-' + random
-      const items = await takeCartForDemoCheckout(controller.signal)
-      if (controller.signal.aborted) return
-      if (!items.length) {
-        attempt.current = null
-        return
-      }
-
-      const prices = new Map(quote?.prices.map(({ productCode, unitPrice }) => [productCode, unitPrice]))
-      const receiptItems = items.map((item) => {
-        const price = prices.get(item.id)
-        return price === undefined ? item : { ...item, price, wholesaleTiers: undefined }
-      })
-      setOrder({ reference, delivery, payment, items: receiptItems,
-        total: quote?.finalAmount ?? cartAmount(receiptItems) })
     } catch {
       attempt.current = null
-      if (!controller.signal.aborted) setSubmissionError('စမ်းသပ်အော်ဒါ မဖန်တီးနိုင်ပါ။ ပြန်စမ်းပါ။')
+      if (!controller.signal.aborted) setSubmissionError('အော်ဒါတင်မရပါ။ ပြန်စမ်းပါ။')
     } finally {
       attempt.current = null
       if (!controller.signal.aborted) setSubmitting(false)
     }
   }
 
-  if (kbzpayReturn && orderAttempt && orderAttempt !== 'submitting' && orderKey) {
+  if (orderAttempt && orderAttempt !== 'submitting' && orderKey) {
     return <KbzpayPaymentResult pending={orderAttempt} orderKey={orderKey} successPage={successPage}
       blocked={paymentLink?.blocked === true}
       reopen={paymentLink
@@ -583,7 +566,7 @@ function CheckoutFlow() {
     )
   }
 
-  const title = order ? 'စမ်းသပ်အော်ဒါ အတည်ပြုပြီးပါပြီ' : 'စစ်ဆေးပါ'
+  const title = 'စစ်ဆေးပါ'
   const stepTitles: Record<CheckoutStep, string> = {
     1: 'အရေးကြီးသော အချက်အလက်များ',
     2: 'ဝယ်ယူထားသော ပစ္စည်းများ',
@@ -601,30 +584,29 @@ function CheckoutFlow() {
   )
 
   return (
-    <section className="checkout-page checkout-flow" data-delivery-step={step === 1 && !order && cart.length > 0 || undefined}
-      data-items-step={step === 2 && !order && cart.length > 0 || undefined}
-      data-payment-step={step === 3 && !order && cart.length > 0 || undefined}
-      data-review-step={step === 4 && !order && (cart.length > 0 || submitting) || undefined}>
+    <section className="checkout-page checkout-flow" data-delivery-step={step === 1 && cart.length > 0 || undefined}
+      data-items-step={step === 2 && cart.length > 0 || undefined}
+      data-payment-step={step === 3 && cart.length > 0 || undefined}
+      data-review-step={step === 4 && (cart.length > 0 || submitting) || undefined}>
       <header className="checkout-page__header">
-        {step > 1 && !order ? (
+        {step > 1 ? (
           <button className="collection-page__back checkout-page__back" type="button" disabled={submitting}
             aria-label="ယခင်အဆင့်သို့ ပြန်မယ်" onClick={goBack}>{backIcon}</button>
         ) : (
-          <Link className="collection-page__back" to={order ? '/' : '/cart'} replace={Boolean(order)}
-            aria-label={order ? 'ပင်မသို့ ပြန်မယ်' : 'စျေးခြင်းသို့ ပြန်မယ်'}>{backIcon}</Link>
+          <Link className="collection-page__back" to="/cart" aria-label="စျေးခြင်းသို့ ပြန်မယ်">{backIcon}</Link>
         )}
         <PageHeading title={title} />
-        {!order && cart.length > 0 && <span className="checkout-page__progress">စုစုပေါင်း အဆင့် ၄ ဆင့်</span>}
+        {cart.length > 0 && <span className="checkout-page__progress">စုစုပေါင်း အဆင့် ၄ ဆင့်</span>}
       </header>
 
-      {!order && (cart.length > 0 || submitting) && (
+      {(cart.length > 0 || submitting) && (
         <div className="checkout-step-heading">
           <h2>{stepTitles[step]}</h2>
           <span className="checkout-step-heading__badge">အဆင့် နံပါတ် {['', '၁', '၂', '၃', '၄'][step]}</span>
         </div>
       )}
 
-      {orderAttempt === 'submitting' && !order && (
+      {orderAttempt === 'submitting' && (
         <aside className="checkout-pending-order">
           {recovery}
           <p role="status">အရင်အော်ဒါ တင်ပြီးမပြီး အတည်မပြုနိုင်ပါ။ အော်ဒါအသစ်မတင်ခင် မှာယူမှုစာရင်းကို စစ်ပါ။</p>
@@ -632,27 +614,7 @@ function CheckoutFlow() {
         </aside>
       )}
 
-      {order ? (
-        <div className="checkout-grid" ref={confirmation} tabIndex={-1} aria-label="စမ်းသပ်အော်ဒါပြေစာ">
-          <section className="checkout-panel checkout-confirmation">
-            <p className="checkout-notice" role="status">စမ်းသပ်အော်ဒါ ပြေစာ</p>
-            <p className="checkout-confirmation__reference">
-              <span>စမ်းသပ်အော်ဒါ အမှတ်</span>
-              <strong>{order.reference}</strong>
-            </p>
-            <h2>ပို့ဆောင်ရန် အချက်အလက်</h2>
-            <dl className="checkout-confirmation__details">
-              <div><dt>နာမည်</dt><dd>{order.delivery.name}</dd></div>
-              <div><dt>ဖုန်းနံပါတ်</dt><dd>{order.delivery.phone}</dd></div>
-              <div><dt>ပို့ဆောင်ရမည့် လိပ်စာ</dt><dd>{order.delivery.address}</dd></div>
-              <div><dt>ငွေပေးချေမှု</dt><dd>{paymentOptions[order.payment]}</dd></div>
-            </dl>
-          </section>
-          <CheckoutSummary items={order.items} total={order.total}>
-            <Link className="store-button checkout-action" to="/" replace>ပစ္စည်း ဆက်ကြည့်မယ်</Link>
-          </CheckoutSummary>
-        </div>
-      ) : !cart.length && !submitting ? (
+      {!cart.length && !submitting ? (
         <div className="shopping-empty">
           <p>စျေးခြင်းထဲ ပစ္စည်း မရှိသေးပါ</p>
           <Link className="store-button" to="/">ပစ္စည်း ဆက်ကြည့်မယ်</Link>
@@ -671,9 +633,9 @@ function CheckoutFlow() {
                 <fieldset className="checkout-payment__group">
                   <legend>ငွေပေးချေမှု</legend>
                   <div className="checkout-payment__card">
-                    {paymentChoices.map(({ value, label }) => (
+                    {choices.map(({ value, label }) => (
                       <label key={value}>
-                        <input type="radio" name="demo-payment" value={value} checked={payment === value}
+                        <input type="radio" name="checkout-payment" value={value} checked={payment === value}
                           onChange={() => setPayment(value)} required />
                         <span>{label}</span>
                       </label>
@@ -687,12 +649,12 @@ function CheckoutFlow() {
                       <label className="checkout-payment__provider">
                         <img src={import.meta.env.BASE_URL + 'kpay.png'} width="32" height="32" alt="" />
                         <span>KBZPay</span>
-                        <input type="radio" name="demo-provider" value="kbzpay" defaultChecked />
+                        <input type="radio" name="checkout-provider" value="kbzpay" defaultChecked />
                       </label>
                     </div>
                   </fieldset>
                 )}
-                <p className="checkout-payment__note">{payment === 'kbz' && quote?.kbzpayOrdersEnabled ? 'KBZPay ဖြင့် ငွေချေမယ်' : 'စမ်းသပ် ငွေပေးချေမှု'}</p>
+                <p className="checkout-payment__note">{payment ? paymentOptions[payment] : choices.length ? 'ငွေချေနည်း ရွေးပါ' : 'လက်ရှိ ငွေချေနည်း မရနိုင်သေးပါ'}</p>
               </form>
             ) : payment && (
               <>
@@ -700,6 +662,10 @@ function CheckoutFlow() {
                 {submissionError && <p className="checkout-submit-error" role="alert">{submissionError}</p>}
               </>
             )}
+            {step >= 3 && !payment && <div className="checkout-submit-error">
+              {!choices.length && <button type="button" className="account-secondary" onClick={() => setReload(n => n + 1)}>ပြန်စစ်မယ်</button>}
+              {step === 4 && <button type="button" onClick={goBack}>ငွေချေနည်း ပြန်ရွေးပါ</button>}
+            </div>}
             {quote === null && <p className="checkout-submit-error" role="alert">စျေးခြင်း သို့မဟုတ် လိပ်စာ ပြောင်းသွားပါပြီ။ အဆင့် ၁ မှာ ပြန်စစ်ပါ။</p>}
           </div>
         </>
@@ -751,7 +717,6 @@ function CheckoutFlow() {
             ) : (
               <section className="checkout-panel checkout-form" aria-labelledby="checkout-delivery-title">
                 <h3 id="checkout-delivery-title">ဆက်သွယ်ရန်</h3>
-                {!demoProfile && <p>သိမ်းထားတဲ့ လိပ်စာသုံးရန် <Link to="/login">အကောင့်ဝင်မယ်</Link></p>}
                 <fieldset>
                   <div className="checkout-field">
                     <label htmlFor="checkout-name">နာမည်</label>
@@ -766,6 +731,22 @@ function CheckoutFlow() {
                     {errors.phone && <p id="checkout-phone-error" role="alert">{errors.phone}</p>}
                   </div>
                   <div className="checkout-field">
+                    <label htmlFor="guest-city">မြို့</label>
+                    <select id="guest-city" required value={city} onChange={e => { setCity(e.target.value); setAddressId('') }}>
+                      <option value="">မြို့ ရွေးပါ</option>
+                      {[...new Set(zones.map(z => z.city))].map(c => <option key={c}>{c}</option>)}
+                    </select>
+                  </div>
+                  <div className="checkout-field">
+                    <label htmlFor="guest-township">မြို့နယ်</label>
+                    <select id="guest-township" required value={addressId} onChange={e => setAddressId(e.target.value)}>
+                      <option value="">မြို့နယ် ရွေးပါ</option>
+                      {zones.filter(z => z.city === city).map(z => <option value={z.id} key={z.id}>{z.township}</option>)}
+                    </select>
+                    {optionsError && <button type="button" onClick={() => setReload(n => n + 1)}>ပို့ဆောင်နိုင်မှု ပြန်စစ်မယ်</button>}
+                    {quoteAction.error && <p role="alert">{quoteAction.error}</p>}
+                  </div>
+                  <div className="checkout-field">
                     <label htmlFor="checkout-address">ပို့ဆောင်ရမည့် လိပ်စာ</label>
                     <textarea id="checkout-address" name="address" rows={3} value={values.address} onChange={(event) => edit('address', event.target.value)}
                       autoComplete="street-address" required aria-invalid={Boolean(errors.address)} aria-describedby={errors.address ? 'checkout-address-error' : undefined} />
@@ -777,7 +758,7 @@ function CheckoutFlow() {
           </form>
         </>
       )}
-      {!order && (cart.length > 0 || submitting) && (
+      {(cart.length > 0 || submitting) && (
         <div className="checkout-bottom-bar">
           {step === 1 ? (
             <Link className="checkout-bottom-bar__back" to="/cart">ပြန်သွားမယ်</Link>
@@ -793,12 +774,13 @@ function CheckoutFlow() {
           ) : step === 2 ? (
             <button className="checkout-bottom-bar__primary" type="button" disabled={quote === null} onClick={(event) => {
               event.preventDefault()
+              setMethods([])
               setStep(3)
             }}>မှန်ကန်ပါတယ်</button>
           ) : step === 3 ? (
             <button className="checkout-bottom-bar__primary" type="submit" form="checkout-payment-form" disabled={!payment || quote === null}>ငွေပေးချေမယ်</button>
           ) : (
-            <button className="checkout-bottom-bar__primary" type="button" disabled={submitting || orderAttempt === 'submitting' || !payment || quote === null} onClick={() => { void placeOrder() }}>
+            <button className="checkout-bottom-bar__primary" type="button" disabled={submitting || orderAttempt === 'submitting' || !payment || quote === null} onClick={() => { void (navigator.locks ? navigator.locks.request('komin-checkout', { ifAvailable: true }, lock => lock ? placeOrder() : setSubmissionError('အခြားစာမျက်နှာတွင် အော်ဒါတင်နေပါသည်')) : placeOrder()) }}>
               {submitting ? <LoadingSpinner label="အော်ဒါ တင်နေပါတယ်…" inline /> : 'အော်ဒါ တင်မယ်'}
             </button>
           )}
