@@ -25,6 +25,7 @@ export default function OrderSuccessPage({ orderId, amount, status, guest }: Ord
         </p>
         <div className="payment-result__receipt">
           <strong>Order ID: {orderId}</strong>
+          {guest && <span>အော်ဒါအမှတ်ကို သိမ်းထားပါ။ ဒီစက်မှသာ ပြန်စစ်နိုင်ပါသည်။</span>}
           <span>Status: {status}</span>
           <span>Total: {formatCatalogCurrency(amount)}</span>
         </div>

@@ -1,3 +1,5 @@
+import GuestOrders from './GuestOrders'
+import { useCustomerSession } from '../auth/session'
 import Link from '../components/StoreLink'
 import CatalogImage from '../components/CatalogImage'
 import PageHeading from '../components/PageHeading'
@@ -6,6 +8,7 @@ import { useShopping } from '../store/shoppingStore'
 import { formatCatalogCurrency } from '../utils/currency'
 
 export default function CartPage() {
+  const { session, checking } = useCustomerSession()
   const { cart, actions: { dispatchShopping } } = useShopping()
 
   return (
@@ -13,6 +16,7 @@ export default function CartPage() {
       <header className="store-tab-header">
         <PageHeading title="စျေးခြင်း" />
       </header>
+      {!checking && !session && <GuestOrders />}
       {cart.length ? (
         <>
           <div className="cart-page__subheader">

@@ -461,6 +461,13 @@ export function createCustomerAuthHandler(
 
   async function guestAction(req: IncomingMessage, res: ServerResponse, action: string) {
     if (tokenFrom(req)) return json(res, 409, { code: 'session-required' })
+    if (action === 'guest-list') {
+      const ids = (req.headers.cookie ?? '').split(';').flatMap(pair => {
+        const match = /^__Host-komin-guest-([a-f0-9]{24})=[\w-]{43}$/.exec(pair.trim())
+        return match ? [match[1]] : []
+      })
+      return json(res, 200, { ids: [...new Set(ids)].sort().reverse() })
+    }
     if (action === 'guest-options') {
       let key = guestCookie(req)
       if (!key) {
@@ -858,7 +865,7 @@ export function createCustomerAuthHandler(
       json(res, 403, { code: 'secure-origin-required' })
       return
     }
-    if (['guest-options', 'guest-status', 'guest-forget'].includes(action)) {
+    if (['guest-options', 'guest-status', 'guest-forget', 'guest-list'].includes(action)) {
       await guestAction(req, res, action)
       return
     }

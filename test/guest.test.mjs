@@ -70,7 +70,9 @@ for (const guest of [true, false]) for (const cod of [false, true]) for (const k
       assert.equal((await call('checkout-attempt', body)).order.orderId, id(5))
       if (guest) {
         assert.equal((await call('guest-status', { orderId: id(5) })).order.paymentMethod, paymentMethod)
+        assert.deepEqual((await call('guest-list')).ids, [id(5)])
         await call('guest-forget', { orderId: id(5) })
+        assert.deepEqual((await call('guest-list')).ids, [])
         assert.equal((await call('guest-status', { orderId: id(5) })).code, 'unavailable')
       }
     }
