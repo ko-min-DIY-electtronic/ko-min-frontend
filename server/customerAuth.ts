@@ -456,7 +456,7 @@ export function createCustomerAuthHandler(
     const cod = rows.find(row => row?.name === 'cod')?.value
     const kbz = rows.find(row => row?.name === 'kpay')?.value
     return rows.length === 2 && typeof cod === 'boolean' && typeof kbz === 'boolean'
-      ? [...(cod ? ['cash-on-delivery'] : []), ...(kbz ? ['k-pay'] : [])] : []
+      ? [...(cod ? ['cash-on-delivery'] : []), ...(kbz && payload.kpayAvailable !== false ? ['k-pay'] : [])] : []
   }
 
   async function guestAction(req: IncomingMessage, res: ServerResponse, action: string) {

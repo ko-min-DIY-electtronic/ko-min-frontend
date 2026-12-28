@@ -12,7 +12,7 @@ for (const guest of [true, false]) for (const cod of [false, true]) for (const k
     const claims = Buffer.from(JSON.stringify({ id: id(1), role: 'user', exp: 4102444800 })).toString('base64url')
     const cookies = new Map(guest ? [] : [['__Host-komin-customer', 'a.' + claims + '.b']])
     const handle = createCustomerAuthHandler('https://mock.invalid')
-    let order, count = 0
+    let order, count = 0, kpayAvailable = true
     t.mock.method(globalThis, 'fetch', async (url, init) => {
       const ok = data => Response.json({ success: true, data })
       const path = url.pathname
@@ -21,7 +21,7 @@ for (const guest of [true, false]) for (const cod of [false, true]) for (const k
         'Bearer ' + (path.endsWith('/status') ? tracking : session))
       if (path === '/guest/checkout/options') return ok({ policyVersion: 2, methods, zones: [zone] })
       if (path === '/guest/checkout/quote') return ok({ items: [{ stockId: id(4), unitPrice: 1000, quantity: 2 }], subTotal: 2000 })
-      if (path === '/switches') return Response.json({ status: 'success', data: [{ name: 'cod', value: cod }, { name: 'kpay', value: kpay }] })
+      if (path === '/switches') return Response.json({ status: 'success', kpayAvailable, data: [{ name: 'cod', value: cod }, { name: 'kpay', value: kpay }] })
       if (path === '/user-profile/' + id(1)) return ok({
         user: { _id: id(1), userName: 'Test', phoneNumber: '09000000000', role: 'user' },
         userAddressInfo: [{ ...zone, address: 'Road', userId: id(1) }],
@@ -77,5 +77,11 @@ for (const guest of [true, false]) for (const cod of [false, true]) for (const k
       }
     }
     assert.equal(count, methods.length)
+    if (!guest) {
+      kpayAvailable = false
+      assert.deepEqual((await call('checkout-methods')).methods, methods.filter(m => m !== 'k-pay'))
+      assert.equal((await call('checkout-order', { ...draft, paymentMethod: 'k-pay', attemptId: 'unavailable_kpay' })).code, 'checkout-quote-changed')
+      assert.equal(count, methods.length)
+    }
   })
 }

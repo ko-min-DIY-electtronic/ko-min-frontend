@@ -359,7 +359,7 @@ function CheckoutFlow() {
     const delivery = { name: values.name.trim(), phone: values.phone.trim(), address: values.address.trim() }
     const invalid: DeliveryErrors = {}
     if (!delivery.name) invalid.name = 'နာမည် ထည့်ပါ'
-    if (!isValidPhone(delivery.phone)) {
+    if (session && !isValidPhone(delivery.phone)) {
       invalid.phone = 'ဂဏန်း ၇ လုံးမှ ၁၅ လုံးအတွင်း ဖုန်းနံပါတ် ထည့်ပါ'
     }
     if (!delivery.address) invalid.address = session ? 'ပို့ဆောင်ရမယ့် လိပ်စာ ထည့်ပြီး ရွေးပါ' : 'ပို့ဆောင်ရမည့် လိပ်စာ ထည့်ပါ'
@@ -470,7 +470,7 @@ function CheckoutFlow() {
           const paymentUrl = trustedKbzpayPaymentUrl(order.paymentUrl)
           const pending = { orderId: order.orderId, paymentMethod: order.paymentMethod, finalAmount: order.finalAmount,
             items: quoteItems.map(({ productCode: id, quantity }) => ({ id, quantity })),
-            paymentUrl: paymentUrl ?? undefined }
+            paymentUrl: guest ? undefined : paymentUrl ?? undefined }
           try {
             localStorage.setItem(orderKey, JSON.stringify(pending))
             localStorage.removeItem(orderKey + ':lookup')
@@ -720,7 +720,7 @@ function CheckoutFlow() {
                 <fieldset>
                   <div className="checkout-field">
                     <label htmlFor="checkout-name">နာမည်</label>
-                    <input id="checkout-name" name="name" value={values.name} onChange={(event) => edit('name', event.target.value)}
+                    <input maxLength={80} id="checkout-name" name="name" value={values.name} onChange={(event) => edit('name', event.target.value)}
                       autoComplete="name" required aria-invalid={Boolean(errors.name)} aria-describedby={errors.name ? 'checkout-name-error' : undefined} />
                     {errors.name && <p id="checkout-name-error" role="alert">{errors.name}</p>}
                   </div>
@@ -748,7 +748,7 @@ function CheckoutFlow() {
                   </div>
                   <div className="checkout-field">
                     <label htmlFor="checkout-address">ပို့ဆောင်ရမည့် လိပ်စာ</label>
-                    <textarea id="checkout-address" name="address" rows={3} value={values.address} onChange={(event) => edit('address', event.target.value)}
+                    <textarea maxLength={300} id="checkout-address" name="address" rows={3} value={values.address} onChange={(event) => edit('address', event.target.value)}
                       autoComplete="street-address" required aria-invalid={Boolean(errors.address)} aria-describedby={errors.address ? 'checkout-address-error' : undefined} />
                     {errors.address && <p id="checkout-address-error" role="alert">{errors.address}</p>}
                   </div>
