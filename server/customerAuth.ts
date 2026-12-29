@@ -434,19 +434,28 @@ export function createCustomerAuthHandler(
     return typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : null
   }
 
-  async function guestOptions(token: string) {
-    const { response, payload } = await upstream('/guest/checkout/options', {
+  async function guestCheckout(token: string, resource: 'zones' | 'payment-methods' | 'options') {
+    const { response, payload } = await upstream('/guest/checkout/' + resource, {
       headers: { Authorization: 'Bearer ' + token },
     })
     const data = record(payload?.data)
-    if (!response.ok || !payload?.success || data?.policyVersion !== 2 ||
-      !Array.isArray(data.zones) || !Array.isArray(data.methods)) return null
-    return { methods: data.methods.filter((m: unknown) => m === 'cash-on-delivery' || m === 'k-pay'),
-      zones: data.zones.flatMap(value => {
-        const row = record(value)
-        return row && typeof row.city === 'string' && typeof row.township === 'string' && typeof row._id === 'string'
-          ? [{ city: row.city, township: row.township, id: row._id }] : []
-      }) }
+    if (response.status === 401) return { error: 'guest-expired' } as const
+    if (payload?.code === 'CHECKOUT_PAUSED') return { error: 'checkout-paused' } as const
+    if (!response.ok || !payload?.success || data?.policyVersion !== 2) {
+      return { error: resource === 'payment-methods' ? 'settings-unavailable' : 'checkout-unavailable' } as const
+    }
+    const zones = resource === 'payment-methods' ? [] : data.zones
+    const methods = resource === 'zones' ? [] : data.methods
+    if (!Array.isArray(zones)) return { error: 'checkout-unavailable' } as const
+    if (!Array.isArray(methods) || new Set(methods).size !== methods.length ||
+      methods.some(m => m !== 'cash-on-delivery' && m !== 'k-pay')) return { error: 'settings-unavailable' } as const
+    const reason = data.reason === 'KPAY_UNAVAILABLE' || data.reason === 'ALL_DISABLED' ? data.reason : undefined
+    return { methods: methods as string[], reason, zones: zones.flatMap(value => {
+      const row = record(value)
+      return row && typeof row.city === 'string' && row.city.trim() && typeof row.township === 'string' &&
+        row.township.trim() && typeof row._id === 'string' && /^[a-f\d]{24}$/i.test(row._id)
+        ? [{ city: row.city, township: row.township, id: row._id }] : []
+    }) }
   }
 
   async function customerMethods() {
@@ -468,7 +477,7 @@ export function createCustomerAuthHandler(
       })
       return json(res, 200, { ids: [...new Set(ids)].sort().reverse() })
     }
-    if (action === 'guest-options') {
+    if (action === 'guest-options' || action === 'guest-zones' || action === 'guest-payment-methods') {
       let key = guestCookie(req)
       if (!key) {
         const { response, payload } = await upstream('/guest/session', { method: 'POST' })
@@ -476,11 +485,14 @@ export function createCustomerAuthHandler(
         if (!response.ok || !opaque.test(key)) return json(res, 503, { code: 'checkout-unavailable' })
         setGuestCookie(res, '', key, 86300)
       }
-      const options = await guestOptions(key)
-      if (!options) {
-        setGuestCookie(res, '', '', 0)
-        return json(res, 503, { code: 'checkout-unavailable' })
+      const resource = action === 'guest-zones' ? 'zones' : action === 'guest-payment-methods' ? 'payment-methods' : 'options'
+      const options = await guestCheckout(key, resource)
+      if (options.error) {
+        if (options.error === 'guest-expired') setGuestCookie(res, '', '', 0)
+        return json(res, options.error === 'guest-expired' ? 401 : 503, { code: options.error })
       }
+      if (resource === 'zones') return json(res, 200, { zones: options.zones })
+      if (resource === 'payment-methods') return json(res, 200, { methods: options.methods, reason: options.reason })
       return json(res, 200, options)
     }
     const orderId = trimField((await readJson(req))?.orderId)
@@ -508,9 +520,12 @@ export function createCustomerAuthHandler(
     const session = !guest && customer ? await sessionFor(customer) : null
     if (!token || (guest ? !!customer : !session)) return json(res, 401, { code: 'session-required' })
     const owner = session?.user.id ?? token
-    const options = guest ? await guestOptions(token) : null
-    if (guest && !options) return json(res, 503, { code: 'checkout-unavailable' })
-    const place = options?.zones.find(z => z.id === input?.addressId)
+    const areas = guest ? await guestCheckout(token, 'zones') : null
+    if (areas?.error) {
+      if (areas.error === 'guest-expired') setGuestCookie(res, '', '', 0)
+      return json(res, 503, { code: 'checkout-unavailable' })
+    }
+    const place = areas?.zones.find(z => z.id === input?.addressId)
     const address = guest ? place && { ...place, address: trimField(input?.address) }
       : session?.addresses.find(({ id }) => id === input?.addressId)
     if (!address) {
@@ -630,10 +645,15 @@ export function createCustomerAuthHandler(
       })) return json(res, 409, { code: 'checkout-quote-changed' })
       subTotal = quote.subTotal
     }
-    const methods = options?.methods ?? await customerMethods()
+    // A guest quote depends on the address and cart only. Recheck payment on submit.
+    const payments = guest && submit ? await guestCheckout(token, 'payment-methods').catch(() => null) : null
+    if (payments?.error === 'guest-expired') setGuestCookie(res, '', '', 0)
+    const methods = guest ? payments?.methods ?? [] : await customerMethods()
     const paymentMethod = input?.paymentMethod ?? 'k-pay'
     if (submit && (typeof paymentMethod !== 'string' || !methods.includes(paymentMethod)
-      || (!courier && paymentMethod !== 'k-pay'))) return json(res, 409, { code: 'checkout-quote-changed' })
+      || (!courier && paymentMethod !== 'k-pay'))) {
+      return json(res, 409, { code: guest ? 'payment-unavailable' : 'checkout-quote-changed' })
+    }
     if (!Number.isFinite(totalWeight)) throw new Error('Invalid delivery weight')
     let delivery
     if (!courier) {
@@ -677,6 +697,9 @@ export function createCustomerAuthHandler(
           subTotal, tax: 0, discount: 0, finalAmount, paidAmount: finalAmount,
         }),
       })
+      if (guest && response.status === 422 && payload?.code === 'PAYMENT_DISABLED') {
+        return json(res, 409, { code: 'payment-unavailable' })
+      }
       if (response.status === 422 && ['CHECKOUT_UPDATE_REQUIRED', 'POLICY_CHANGED', 'PRICE_CHANGED', 'ZONE_UNAVAILABLE', 'PAYMENT_DISABLED', 'STOCK_CHANGED']
         .includes(trimField(payload?.code))) {
         json(res, 409, { code: 'checkout-quote-changed' })
@@ -865,7 +888,7 @@ export function createCustomerAuthHandler(
       json(res, 403, { code: 'secure-origin-required' })
       return
     }
-    if (['guest-options', 'guest-status', 'guest-forget', 'guest-list'].includes(action)) {
+    if (['guest-options', 'guest-zones', 'guest-payment-methods', 'guest-status', 'guest-forget', 'guest-list'].includes(action)) {
       await guestAction(req, res, action)
       return
     }

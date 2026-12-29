@@ -19,6 +19,8 @@ for (const guest of [true, false]) for (const cod of [false, true]) for (const k
       if (path === '/guest/session') return ok({ token: session })
       if (path.startsWith('/guest/')) assert.equal(init.headers.Authorization,
         'Bearer ' + (path.endsWith('/status') ? tracking : session))
+      if (path === '/guest/checkout/zones') return ok({ policyVersion: 2, zones: [zone] })
+      if (path === '/guest/checkout/payment-methods') return ok({ policyVersion: 2, methods })
       if (path === '/guest/checkout/options') return ok({ policyVersion: 2, methods, zones: [zone] })
       if (path === '/guest/checkout/quote') return ok({ items: [{ stockId: id(4), unitPrice: 1000, quantity: 2 }], subTotal: 2000 })
       if (path === '/switches') return Response.json({ status: 'success', kpayAvailable, data: [{ name: 'cod', value: cod }, { name: 'kpay', value: kpay }] })
@@ -58,14 +60,18 @@ for (const guest of [true, false]) for (const cod of [false, true]) for (const k
       return result
     }
     assert.equal((await call('guest-options', {}, 'https://bad.invalid')).code, 'secure-origin-required')
-    if (guest) assert.deepEqual((await call('guest-options')).methods, methods)
+    if (guest) {
+      assert.equal((await call('guest-zones')).zones[0].id, id(3))
+      assert.deepEqual((await call('guest-payment-methods')).methods, methods)
+      assert.deepEqual((await call('guest-options')).methods, methods)
+    }
     const draft = { guest, addressId: id(3), deliveryZone: id(3), address: 'Road', name: 'Guest',
       phone: '09000000000', items: [{ productCode: 'LED', quantity: 2 }], policyVersion: 2, expectedTotal: 2000 }
-    assert.deepEqual((await call('delivery-quote', draft)).quote.methods, methods)
+    assert.deepEqual((await call('delivery-quote', draft)).quote.methods, guest ? [] : methods)
     for (const paymentMethod of ['cash-on-delivery','k-pay']) {
       const body = { ...draft, paymentMethod, attemptId: 'test_attempt_' + paymentMethod }
       const result = await call('checkout-order', body)
-      if (!methods.includes(paymentMethod)) { assert.equal(result.code, 'checkout-quote-changed'); continue }
+      if (!methods.includes(paymentMethod)) { assert.equal(result.code, guest ? 'payment-unavailable' : 'checkout-quote-changed'); continue }
       assert.equal(result.order.paymentMethod, paymentMethod)
       assert.equal((await call('checkout-attempt', body)).order.orderId, id(5))
       if (guest) {

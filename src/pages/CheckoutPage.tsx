@@ -26,6 +26,15 @@ const paymentOptions = {
   kbz: 'KBZPay',
 } as const
 
+const guestPaymentIssues: Record<string, string> = {
+  ALL_DISABLED: 'ဆိုင်က ငွေချေနည်းအားလုံးကို ခေတ္တပိတ်ထားပါတယ်။',
+  KPAY_UNAVAILABLE: 'KBZPay ကို လောလောဆယ် အသုံးပြုလို့ မရသေးပါ။',
+  'guest-expired': 'ဧည့်သည်အဖြစ် အသုံးပြုချိန် ကုန်ဆုံးသွားပါပြီ။ ပြန်စစ်ပေးပါ။',
+  'checkout-paused': 'လက်ရှိ အော်ဒါလက်ခံခြင်း ခေတ္တရပ်ထားပါတယ်။',
+  unavailable: 'ဆာဗာနဲ့ ချိတ်ဆက်လို့ မရသေးပါ။ အင်တာနက်လိုင်းကို စစ်ပြီး ပြန်စမ်းပေးပါ။',
+}
+const settingsUnavailable = 'ငွေချေနည်းတွေကို လောလောဆယ် စစ်ဆေးလို့ မရသေးပါ။ ခဏနေရင် ပြန်စစ်ပေးပါ။'
+
 const paymentChoices = [
   { value: 'cod', label: paymentOptions.cod },
   { value: 'kbz', label: 'ငွေကြိုရှင်း' },
@@ -113,7 +122,7 @@ function openPaymentLink(key: string, orderId: string, url: string, tab?: Window
 const orderRejectedBeforeCreation = new Set([
   'checkout-unavailable', 'checkout-orders-disabled', 'session-required', 'address-unavailable', 'invalid-input',
   'delivery-unavailable', 'checkout-stock-unavailable', 'checkout-weight-unavailable',
-  'checkout-quote-changed', 'checkout-order-rejected', 'secure-origin-required',
+  'payment-unavailable', 'checkout-quote-changed', 'checkout-order-rejected', 'secure-origin-required',
 ])
 
 type DeliveryErrors = Partial<Record<keyof DeliveryDetails, string>>
@@ -285,6 +294,8 @@ function CheckoutFlow() {
   const [reload, setReload] = useState(0)
   const guest = !session
   const [optionsError, setOptionsError] = useState(false)
+  const [loadingOptions, setLoadingOptions] = useState(false)
+  const [paymentIssue, setPaymentIssue] = useState('')
   const [addressId, setAddressId] = useState('')
   const [savedQuote, setSavedQuote] = useState<{ key: string; value: DeliveryQuote } | null>(null)
   const quoteAction = useAuthAction()
@@ -301,30 +312,58 @@ function CheckoutFlow() {
   const quote = savedQuote && (savedQuote.key === quoteKey(savedQuote.value.policyVersion) || submitting) ? savedQuote.value : null
   const choices = paymentChoices.filter(({ value }) => value === 'cod'
     ? quote?.policyVersion === 2 && methods.includes('cash-on-delivery') : methods.includes('k-pay'))
-  const payment = choices.some(c => c.value === selection) ? selection : choices.length === 1 && !selection ? choices[0].value : ''
+  const payment = loadingOptions ? '' : choices.some(c => c.value === selection) ? selection : choices.length === 1 && !selection ? choices[0].value : ''
 
+  const reviewedPayment = step === 4 ? selection : ''
   useEffect(() => {
     if (checking || orderAttempt || (step < 3 && (!guest || step !== 1))) return
     const controller = new AbortController()
     let version = 0
     async function load() {
       const current = ++version
-      setMethods([])
+      const currentRequest = () => !controller.signal.aborted && current === version
+      const addressStep = step === 1
+      setLoadingOptions(true)
+      if (!addressStep) {
+        setMethods([])
+        setPaymentIssue('')
+      }
       try {
-        const data = await customerRequest<{ methods: string[]; zones?: typeof zones }>(
-          guest ? 'guest-options' : 'checkout-methods', { body: {}, signal: controller.signal })
-        if (controller.signal.aborted || current !== version) return
-        if (guest) setZones(data.zones ?? [])
-        setMethods(data.methods)
-        setOptionsError(false)
-      } catch {
-        if (!controller.signal.aborted && current === version) setOptionsError(true)
+        const request = { body: {}, signal: controller.signal }
+        if (addressStep) {
+          const data = await customerRequest<{ zones: typeof zones }>('guest-zones', request)
+          if (!currentRequest()) return
+          setZones(data.zones)
+          setOptionsError(false)
+          return
+        }
+        const { methods: allowed, reason } = await customerRequest<{ methods: string[]; reason?: string }>(
+          guest ? 'guest-payment-methods' : 'checkout-methods', request)
+        if (!currentRequest()) return
+        setMethods(allowed)
+        if (!allowed.length) setPaymentIssue(guestPaymentIssues[reason ?? ''] ?? settingsUnavailable)
+        if (guest) {
+          const available = (choice: Payment) => allowed.includes(choice === 'cod' ? 'cash-on-delivery' : 'k-pay')
+          setPayment(previous => previous && available(previous) ? previous : '')
+          if (reviewedPayment && !available(reviewedPayment)) setStep(3)
+        }
+      } catch (failure) {
+        if (!currentRequest()) return
+        if (addressStep) setOptionsError(true)
+        else if (guest) {
+          const reason = failure instanceof CustomerAuthError ? failure.code : 'unavailable'
+          setPaymentIssue(guestPaymentIssues[reason] ?? settingsUnavailable)
+          setPayment('')
+          setStep(3)
+        }
+      } finally {
+        if (currentRequest()) setLoadingOptions(false)
       }
     }
     void load()
     window.addEventListener('focus', load)
     return () => { controller.abort(); window.removeEventListener('focus', load) }
-  }, [guest, step, checking, reload, orderAttempt])
+  }, [guest, step, checking, reload, orderAttempt, reviewedPayment])
 
   const values = session ? {
     name: session.user.name,
@@ -493,7 +532,12 @@ function CheckoutFlow() {
             } catch { /* Retain the marker if storage cannot be updated. */ }
             setOrderAttempt(readOrderAttempt(orderKey))
             setSubmissionError(authMessage(failure))
-            if (['checkout-quote-changed', 'delivery-unavailable', 'checkout-unavailable'].includes(failure.code)) {
+            if (failure.code === 'payment-unavailable') {
+              setPayment('')
+              setMethods([])
+              setSubmissionError('')
+              setStep(3)
+            } else if (['checkout-quote-changed', 'delivery-unavailable', 'checkout-unavailable', 'address-unavailable'].includes(failure.code)) {
               setSavedQuote(null)
               setStep(1)
               quoteAction.setError(authMessage(failure))
@@ -628,11 +672,23 @@ function CheckoutFlow() {
             ) : step === 3 ? (
               <form id="checkout-payment-form" onSubmit={(event) => {
                 event.preventDefault()
-                if (payment && quote !== null) setStep(4)
+                if (payment && quote !== null) {
+                  setPayment(payment)
+                  setStep(4)
+                }
               }}>
                 <fieldset className="checkout-payment__group">
                   <legend>ငွေပေးချေမှု</legend>
                   <div className="checkout-payment__card">
+                    {loadingOptions && <LoadingSpinner label="ငွေချေနည်း စစ်နေပါတယ်…" inline />}
+                    {!loadingOptions && guest && !choices.length && (
+                      <div className="checkout-payment__issue" role="status">
+                        <p>{paymentIssue || settingsUnavailable}</p>
+                        <button type="button" className="account-secondary"
+                          onClick={() => { setLoadingOptions(true); setReload(n => n + 1) }}>ပြန်စစ်မယ်</button>
+                        <a href="tel:09665055889">ဆိုင်ကို ဖုန်းခေါ်မယ် · 09 665 055 889</a>
+                      </div>
+                    )}
                     {choices.map(({ value, label }) => (
                       <label key={value}>
                         <input type="radio" name="checkout-payment" value={value} checked={payment === value}
@@ -654,7 +710,7 @@ function CheckoutFlow() {
                     </div>
                   </fieldset>
                 )}
-                <p className="checkout-payment__note">{payment ? paymentOptions[payment] : choices.length ? 'ငွေချေနည်း ရွေးပါ' : 'လက်ရှိ ငွေချေနည်း မရနိုင်သေးပါ'}</p>
+                {!loadingOptions && (!guest || choices.length > 0) && <p className="checkout-payment__note">{payment ? paymentOptions[payment] : choices.length ? 'ငွေချေနည်း ရွေးပါ' : 'လက်ရှိ ငွေချေနည်း မရနိုင်သေးပါ'}</p>}
               </form>
             ) : payment && (
               <>
@@ -662,7 +718,7 @@ function CheckoutFlow() {
                 {submissionError && <p className="checkout-submit-error" role="alert">{submissionError}</p>}
               </>
             )}
-            {step >= 3 && !payment && <div className="checkout-submit-error">
+            {step >= 3 && !loadingOptions && (!guest || step === 4) && !payment && <div className="checkout-submit-error">
               {!choices.length && <button type="button" className="account-secondary" onClick={() => setReload(n => n + 1)}>ပြန်စစ်မယ်</button>}
               {step === 4 && <button type="button" onClick={goBack}>ငွေချေနည်း ပြန်ရွေးပါ</button>}
             </div>}
@@ -739,11 +795,14 @@ function CheckoutFlow() {
                   </div>
                   <div className="checkout-field">
                     <label htmlFor="guest-township">မြို့နယ်</label>
-                    <select id="guest-township" required value={addressId} onChange={e => setAddressId(e.target.value)}>
+                    <select id="guest-township" disabled={!city} required value={addressId} onChange={e => setAddressId(e.target.value)}>
                       <option value="">မြို့နယ် ရွေးပါ</option>
                       {zones.filter(z => z.city === city).map(z => <option value={z.id} key={z.id}>{z.township}</option>)}
                     </select>
-                    {optionsError && <button type="button" onClick={() => setReload(n => n + 1)}>ပို့ဆောင်နိုင်မှု ပြန်စစ်မယ်</button>}
+                    {loadingOptions ? <LoadingSpinner label="မြို့နယ်စာရင်း ရယူနေသည်…" inline /> : (optionsError || !zones.length) && <>
+                      <p role="alert">{optionsError ? 'မြို့နယ်စာရင်း ရယူ၍ မရသေးပါ။' : 'ပို့ဆောင်နိုင်သော မြို့နယ် မရှိသေးပါ။'}</p>
+                      <button type="button" onClick={() => setReload(n => n + 1)}>ပို့ဆောင်နိုင်မှု ပြန်စစ်မယ်</button>
+                    </>}
                     {quoteAction.error && <p role="alert">{quoteAction.error}</p>}
                   </div>
                   <div className="checkout-field">
@@ -768,7 +827,7 @@ function CheckoutFlow() {
             </button>
           )}
           {step === 1 ? (
-            <button className="checkout-bottom-bar__primary" type="submit" form="checkout-delivery-form" disabled={checking || quoteAction.pending}>
+            <button className="checkout-bottom-bar__primary" type="submit" form="checkout-delivery-form" disabled={checking || quoteAction.pending || (guest && (loadingOptions || optionsError || !zones.length))}>
               {quoteAction.pending ? <LoadingSpinner label="ပို့ဆောင်နိုင်မှု စစ်နေပါတယ်…" inline /> : 'မှန်ကန်ပါတယ်'}
             </button>
           ) : step === 2 ? (
