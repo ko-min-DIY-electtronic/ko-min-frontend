@@ -13,14 +13,25 @@ for (const guest of [true, false]) for (const cod of [false, true]) for (const k
     const cookies = new Map(guest ? [] : [['__Host-komin-customer', 'a.' + claims + '.b']])
     const handle = createCustomerAuthHandler('https://mock.invalid')
     let order, count = 0, kpayAvailable = true
+    const calls = []
+    let unavailable = false, revoked = false
     t.mock.method(globalThis, 'fetch', async (url, init) => {
       const ok = data => Response.json({ success: true, data })
       const path = url.pathname
+      calls.push(path)
+      if (path === '/guest/checkout/payment-methods' && unavailable) {
+        return Response.json({ success: false, code: 'SETTINGS_UNAVAILABLE' }, { status: 503 })
+      }
+      if (path === '/guest/orders' && revoked) {
+        return Response.json({ success: false, code: 'PAYMENT_DISABLED' }, { status: 422 })
+      }
       if (path === '/guest/session') return ok({ token: session })
       if (path.startsWith('/guest/')) assert.equal(init.headers.Authorization,
         'Bearer ' + (path.endsWith('/status') ? tracking : session))
       if (path === '/guest/checkout/zones') return ok({ policyVersion: 2, zones: [zone] })
-      if (path === '/guest/checkout/payment-methods') return ok({ policyVersion: 2, methods })
+      if (path === '/guest/checkout/payment-methods') {
+        return ok({ policyVersion: 2, methods, reason: methods.length ? undefined : 'ALL_DISABLED' })
+      }
       if (path === '/guest/checkout/options') return ok({ policyVersion: 2, methods, zones: [zone] })
       if (path === '/guest/checkout/quote') return ok({ items: [{ stockId: id(4), unitPrice: 1000, quantity: 2 }], subTotal: 2000 })
       if (path === '/switches') return Response.json({ status: 'success', kpayAvailable, data: [{ name: 'cod', value: cod }, { name: 'kpay', value: kpay }] })
@@ -62,12 +73,37 @@ for (const guest of [true, false]) for (const cod of [false, true]) for (const k
     assert.equal((await call('guest-options', {}, 'https://bad.invalid')).code, 'secure-origin-required')
     if (guest) {
       assert.equal((await call('guest-zones')).zones[0].id, id(3))
-      assert.deepEqual((await call('guest-payment-methods')).methods, methods)
+      assert.deepEqual(calls, ['/guest/session', '/guest/checkout/zones'])
+      unavailable = true
+      assert.equal((await call('guest-payment-methods')).code, 'settings-unavailable')
+      unavailable = false
+      const payments = await call('guest-payment-methods')
+      assert.deepEqual(payments.methods, methods)
+      if (!methods.length) assert.equal(payments.reason, 'ALL_DISABLED')
+      assert.deepEqual(calls.slice(2), ['/guest/checkout/payment-methods', '/guest/checkout/payment-methods'])
       assert.deepEqual((await call('guest-options')).methods, methods)
     }
     const draft = { guest, addressId: id(3), deliveryZone: id(3), address: 'Road', name: 'Guest',
       phone: '09000000000', items: [{ productCode: 'LED', quantity: 2 }], policyVersion: 2, expectedTotal: 2000 }
-    assert.deepEqual((await call('delivery-quote', draft)).quote.methods, guest ? [] : methods)
+    calls.length = 0
+    unavailable = true
+    const { quote } = await call('delivery-quote', draft)
+    assert.deepEqual(quote.methods, guest ? [] : methods)
+    if (guest) {
+      assert.equal(quote.finalAmount, 2000)
+      assert.deepEqual(calls, ['/guest/checkout/zones', '/stocks/LED', '/guest/checkout/quote'])
+      const submit = { ...draft, paymentMethod: methods[0] ?? 'k-pay', attemptId: 'fail_before_submit' }
+      assert.equal((await call('checkout-order', submit)).code, 'payment-unavailable')
+      assert.ok(!calls.includes('/guest/orders'))
+      unavailable = false
+      if (methods.length) {
+        revoked = true
+        assert.equal((await call('checkout-order', submit)).code, 'payment-unavailable')
+        revoked = false
+        assert.ok(calls.includes('/guest/orders'))
+      }
+      assert.equal(count, 0)
+    }
     for (const paymentMethod of ['cash-on-delivery','k-pay']) {
       const body = { ...draft, paymentMethod, attemptId: 'test_attempt_' + paymentMethod }
       const result = await call('checkout-order', body)
